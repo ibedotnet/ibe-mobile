@@ -3,7 +3,6 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -367,7 +366,7 @@ const Login = ({ navigation }) => {
   return (
     <KeyboardAvoidingView
       style={common.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior="padding"
       testID="login-screen"
     >
       {!isKeyboardVisible && (
