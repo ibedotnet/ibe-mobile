@@ -6,11 +6,6 @@
     "orientation": "portrait",
     "icon": "./src/assets/images/ibe-icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./src/assets/images/ibe-splash-white.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
