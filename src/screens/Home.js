@@ -26,6 +26,7 @@ import {
   fetchFieldEngineerTasks,
   hasFieldEngineerRole,
 } from "../utils/FieldEngineerUtils";
+import { fetchProjectJobs } from "../utils/ProjectJobUtils";
 import { screenDimension } from "../utils/ScreenUtils";
 
 import { useClientPaths } from "../../context/ClientPathsContext";
@@ -37,6 +38,7 @@ const Home = ({ route, navigation }) => {
 
   const styles = useThemeStyles().home;
   const [fieldEngineerTaskCount, setFieldEngineerTaskCount] = useState(null);
+  const [projectJobCount, setProjectJobCount] = useState(null);
 
   const logoDimension = useMemo(() => screenDimension.width / 2, []);
 
@@ -149,6 +151,24 @@ const Home = ({ route, navigation }) => {
     loadFieldEngineerCount();
   }, [canAccessFieldEngineer]);
 
+  useEffect(() => {
+    const loadProjectJobCount = async () => {
+      setProjectJobCount(null);
+      if (!canAccessFieldEngineer) {
+        return;
+      }
+
+      try {
+        const response = await fetchProjectJobs();
+        setProjectJobCount(response.totalCount);
+      } catch (error) {
+        console.error("Error loading project job count:", error);
+      }
+    };
+
+    loadProjectJobCount();
+  }, [canAccessFieldEngineer]);
+
   /**
    * Gets the source object for the user image.
    * This function checks the `clientPaths` state for the available user images.
@@ -244,6 +264,7 @@ const Home = ({ route, navigation }) => {
   const onPressAbsences = () => navigation.navigate("Absence");
   const onPressApprovals = () => navigation.navigate("Approval");
   const onPressFieldEngineer = () => navigation.navigate("FieldEngineer");
+  const onPressProjectJobs = () => navigation.navigate("ProjectJobs");
 
   const renderHomeCard = ({
     title,
@@ -415,6 +436,21 @@ const Home = ({ route, navigation }) => {
             ),
             count: fieldEngineerTaskCount,
             showBetaBadge: false,
+          })}
+        {canAccessFieldEngineer &&
+          renderHomeCard({
+            title: t("project_jobs"),
+            subtitle: t("project_jobs_card_description"),
+            onPress: onPressProjectJobs,
+            accessibilityLabel: t("navigate_to_project_jobs"),
+            icon: (pressed) => (
+              <MaterialCommunityIcons
+                name="briefcase-outline"
+                size={24}
+                color={pressed ? "#1d5cff" : "#858f9f"}
+              />
+            ),
+            count: projectJobCount,
           })}
       </ScrollView>
       </SafeAreaView>

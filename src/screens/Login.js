@@ -373,7 +373,11 @@ const Login = ({ navigation }) => {
       {!isKeyboardVisible && (
         <View style={styles.header}>
           <Image
-            style={{ width: logoWidth }}
+            style={{
+              width: logoWidth,
+              height: undefined,
+              aspectRatio: 861 / 316,
+            }}
             source={ibeLogo}
             resizeMode="contain"
             accessibilityLabel="ibe logo"

@@ -64,6 +64,54 @@ The Job Detail screen is the main execution workspace. It displays:
 - Status history
 - Additional information
 
+### Project Jobs
+
+The Home screen shows a Project Jobs card directly below Jobs, using the same Field Services access check. It lists open projects for the logged-in person, matching the web "Search List Projects" screen:
+
+| Rule | Condition |
+| --- | --- |
+| Open | `ProjectWBS-percentComplete != 100` |
+| Mine | `ProjectWBS-assigned` contains the person, or `ProjectWBS-responsible` is the person |
+
+Each project shows Project ID, customer, description, planned finish, and percent complete. The search box filters the loaded projects by Project ID, customer, or description.
+
+#### Project Detail
+
+Tapping a project opens Project Detail. The header shows the customer and Project ID; there is no SLA section.
+
+| Section | Content and source |
+| --- | --- |
+| Actions | Call, Email, Navigate. Contact is the project billing contact (`ProjectWBS-billingContactID`), falling back to the customer's primary contact. |
+| Customer Information | Customer, contact, email, phone, alternate contact (`ProjectWBS-alternateContact`), project location (`ProjectWBS-location`) or customer address. |
+| Project Details | Project ID, project leader, planned start and finish. |
+| Scope of Work | The same review items Job Detail resolves for the project (review templates plus `src/config/fieldServiceReviewOverrides.js`), excluding the Job Card. |
+| Tasks | Tasks with `Task-projectWbsID` = project id and `Task-billingMilestone` not true, intStatus 0 or 1. Shows service, description, planned and actual quantity, and done (`Task-percentComplete` = 100). |
+| Customer Sign-Off | Job Card from `ProjectWBS-jobCardID`, sign-off status, Collect Customer Sign-Off, Send Job Card. |
+
+Job Card and sign-off rules:
+
+- If the project has a Job Card, it must be viewed in this session before sign-off can be collected. If it has none, sign-off is still allowed and a note asks for it to be generated in iBE Web.
+- On iOS the Job Card opens in the app. On Android it opens through the share sheet.
+- Send Job Card opens the device share sheet with the PDF attached, so the engineer can pick Outlook.
+- One signature (or skip reason) is uploaded once and recorded on every task of the project, in each task's `FieldServiceExecution.signOff` with a sign-off history entry. The task's checklist, photos and status are kept. The same sign-off then shows on each task's Job Detail screen.
+- If some tasks fail to save, the screen reports how many were saved; pulling to refresh shows the current state.
+
+#### Task Detail
+
+Tapping a task in Project Detail opens Task Detail. Project Detail reloads when the user comes back, so Done and quantities are current.
+
+| Area | Behavior |
+| --- | --- |
+| Read-only | Service, description (first lines, with View full description opening a pop-up that also shows `Task-remark`), planned quantity, planned and actual effort in hours (shown only when either is set). |
+| Done | Checking sets `Task-percentComplete` = 100, `Task-dates-actualFinish` = now, `Task-remainingEffort` = 0, and `actualStart` if it is empty. Unchecking asks for confirmation, then sets `percentComplete` = 0 and clears `actualFinish`. Per-resource progress on `Task-resources` is not changed (the web does change it). |
+| Actual Qty | Saves `Task-quantities-actualQuantity` as `{quantity, unit}`, keeping the existing unit (actual, else planned). |
+| Time Entry | Date, hours (more than 0, up to 24) and remark. Saved through `/api/invoke` `TimeConfirmationApi.createEntryForTaskDate`, the same call the web uses, for the logged-in user's employee. The server finds or creates the timesheet that covers the date. Saving again for the same date replaces that day's entry for the task. |
+| My Time Entries | The user's entries on this task, read from `TimeConfirmation` (`tasks[].items[]`), newest first. |
+
+Time entry is blocked, with a message, when the user has no employee record, the task type does not allow time recording, or the user is not an active resource on the task and the task is not open to all resources. Server errors, such as a submitted timesheet, are shown as returned.
+
+The selected date is sent as 12:00 local time in UTC, so the day does not shift across time zones.
+
 ## My Tasks Rule
 
 A task belongs to the current user's Field Services work if the logged-in person is linked to the task by one of these relationships:
