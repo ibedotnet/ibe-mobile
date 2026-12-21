@@ -260,8 +260,8 @@ const getProjectJobDetail = (record = {}) => {
   return {
     ...summary,
     jobCardId: getFirstText(record, ["ProjectWBS-jobCardID"]),
-    projectLocation: formatAddress(record["ProjectWBS-location"]),
     alternateContact: getFirstText(record, ["ProjectWBS-alternateContact"]),
+    projectLocation: formatAddress(record["ProjectWBS-location"]),
     customerAddress: customerInfo.customerAddress,
     customerNavigationLocation: customerInfo.customerNavigationLocation,
     contactName: billingContactName || customerInfo.contactName,
@@ -324,17 +324,10 @@ const fetchProjectJobs = async ({ limit = PROJECT_JOB_FETCH_LIMIT } = {}) => {
           operator: "!=",
           value: PROJECT_COMPLETE_PERCENT,
         },
-      ],
-      or: [
         {
           fieldName: "ProjectWBS-assigned",
           operator: "in",
           value: [personId],
-        },
-        {
-          fieldName: "ProjectWBS-responsible",
-          operator: "=",
-          value: personId,
         },
       ],
     },
@@ -388,6 +381,11 @@ const fetchProjectTasks = async (projectId = "") => {
   return records.map(getProjectTask).filter((task) => task.id);
 };
 
+const isJobCardReviewItem = (item = {}, project = {}) =>
+  (!!project.jobCardId && item.resourceId === project.jobCardId) ||
+  /job-?card/i.test(String(item.id || "")) ||
+  /^\s*job\s*card\s*$/i.test(String(item.title || ""));
+
 const fetchProjectReviewItems = async (project = {}) => {
   if (!project.id) {
     return [];
@@ -403,9 +401,7 @@ const fetchProjectReviewItems = async (project = {}) => {
     },
   });
 
-  return items.filter(
-    (item) => !(project.jobCardId && item.resourceId === project.jobCardId)
-  );
+  return items.filter((item) => !isJobCardReviewItem(item, project));
 };
 
 const fetchProjectTaskSignOffs = async (tasks = []) => {

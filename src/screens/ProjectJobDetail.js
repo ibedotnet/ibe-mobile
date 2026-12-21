@@ -60,6 +60,12 @@ const JOB_CARD_EXTENSIONS = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
 };
+const JOB_CARD_MIME_TYPES = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+};
 
 const formatDate = (value, withTime = false) => {
   const parsedDate = new Date(value);
@@ -147,22 +153,6 @@ const DetailRow = ({ label, value, actionIconName, onPress }) => {
   );
 };
 
-const ActionButton = ({ icon, label, onPress, disabled = false }) => (
-  <TouchableOpacity
-    style={[styles.actionButton, disabled && styles.actionButtonDisabled]}
-    onPress={onPress}
-    disabled={disabled}
-    activeOpacity={0.78}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-  >
-    <Ionicons name={icon} size={22} color={disabled ? "#9ca3af" : "#005eb8"} />
-    <Text style={[styles.actionButtonText, disabled && styles.disabledText]}>
-      {label}
-    </Text>
-  </TouchableOpacity>
-);
-
 const SectionCard = ({ title, rightText, children }) => (
   <View style={styles.sectionCard}>
     <View style={styles.sectionHeader}>
@@ -230,14 +220,22 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const contactPhone = getPhoneDialValue(project.contactPhone);
   const contactEmail = getEmailAddress(project.contactEmail);
   const navigationTarget =
-    project.projectLocation ||
-    project.customerNavigationLocation ||
-    project.customerAddress;
+    project.customerNavigationLocation || project.customerAddress;
   const hasJobCard = !!project.jobCardId;
   const mustViewJobCard = hasJobCard && !jobCardViewed;
   const contactDisplay = [project.contactName, project.contactJobTitle]
     .filter(Boolean)
     .join(", ");
+  const plannedStartText = formatDate(project.plannedStart);
+  const plannedFinishText = formatDate(project.plannedFinish);
+  let plannedDatesText = "";
+  if (plannedStartText && plannedFinishText) {
+    plannedDatesText = `${t("project_jobs_planned")}: ${plannedStartText} – ${plannedFinishText}`;
+  } else if (plannedStartText) {
+    plannedDatesText = `${t("field_engineer_planned_start")}: ${plannedStartText}`;
+  } else if (plannedFinishText) {
+    plannedDatesText = `${t("project_jobs_planned_finish")}: ${plannedFinishText}`;
+  }
 
   const loadProject = useCallback(
     async ({ isRefresh = false } = {}) => {
@@ -329,13 +327,15 @@ const ProjectJobDetail = ({ route, navigation }) => {
         [project.extId, project.customer].filter(Boolean).join(" - ")
       )}`
     );
-  const navigateToSite = () =>
-    navigationTarget &&
+  const openMap = (target) =>
+    target &&
     openUrl(
       `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-        navigationTarget
+        target
       )}`
     );
+  const navigateToSite = () => openMap(project.projectLocation);
+  const navigateToCustomer = () => openMap(navigationTarget);
 
   const prepareJobCardFile = async () => {
     if (jobCardFile) {
@@ -351,8 +351,14 @@ const ProjectJobDetail = ({ route, navigation }) => {
       throw new Error("Job Card resource could not be downloaded");
     }
 
-    const mimeType = attachmentInfo.mimeType || "application/pdf";
-    const extension = getJobCardExtension(mimeType, attachmentInfo.fileName);
+    const extension = getJobCardExtension(
+      attachmentInfo.mimeType,
+      attachmentInfo.fileName
+    );
+    const mimeType =
+      JOB_CARD_MIME_TYPES[extension] ||
+      attachmentInfo.mimeType ||
+      "application/pdf";
     const fileUri = `${FileSystem.cacheDirectory}JobCard-${sanitizeFileNamePart(
       project.extId || project.id
     )}.${extension}`;
@@ -685,6 +691,38 @@ const ProjectJobDetail = ({ route, navigation }) => {
     );
   };
 
+  const renderDocumentRow = ({ key, title, onPress, loading, viewed }) => (
+    <View key={key} style={styles.reviewItemRow}>
+      <View style={styles.detailTextContainer}>
+        <Text style={styles.reviewItemTitle}>{title}</Text>
+        {viewed && (
+          <Text style={styles.viewedText}>
+            {t("project_jobs_job_card_viewed")}
+          </Text>
+        )}
+      </View>
+      {onPress ? (
+        <TouchableOpacity
+          style={styles.outlineButton}
+          onPress={onPress}
+          disabled={loading}
+          accessibilityRole="button"
+          accessibilityLabel={title}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color="#005eb8" />
+          ) : (
+            <Text style={styles.outlineButtonText}>
+              {t("field_engineer_view_review_item")}
+            </Text>
+          )}
+        </TouchableOpacity>
+      ) : (
+        <Text style={styles.mutedText}>{t("project_jobs_not_available")}</Text>
+      )}
+    </View>
+  );
+
   const renderTask = (task) => {
     const quantities = [
       task.plannedQuantity &&
@@ -736,7 +774,14 @@ const ProjectJobDetail = ({ route, navigation }) => {
   };
 
   if (loading && !refreshing) {
-    return <Loader />;
+    return (
+      <View style={styles.container}>
+        <ScreenHeader left={headerLeft()} />
+        <View style={styles.container}>
+          <Loader color="#005eb8" />
+        </View>
+      </View>
+    );
   }
 
   return (
@@ -797,28 +842,41 @@ const ProjectJobDetail = ({ route, navigation }) => {
                   {project.description}
                 </Text>
               )}
+              {(!!project.projectLeader ||
+                !!plannedDatesText ||
+                !!project.projectLocation) && (
+                <View style={styles.heroDivider}>
+                  {!!project.projectLeader && (
+                    <Text style={styles.heroInfo}>
+                      {t("project_jobs_project_leader")}:{" "}
+                      {project.projectLeader}
+                    </Text>
+                  )}
+                  {!!plannedDatesText && (
+                    <Text style={styles.heroInfo}>{plannedDatesText}</Text>
+                  )}
+                  {!!project.projectLocation && (
+                    <View style={styles.heroSiteRow}>
+                      <Text style={[styles.heroInfo, styles.heroSiteText]}>
+                        {t("project_jobs_site")}: {project.projectLocation}
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.detailActionButton}
+                        onPress={navigateToSite}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("project_jobs_site")}
+                      >
+                        <Ionicons
+                          name="navigate-outline"
+                          size={18}
+                          color="#005eb8"
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              )}
             </View>
-          </View>
-
-          <View style={styles.actionsRow}>
-            <ActionButton
-              icon="call-outline"
-              label={t("field_engineer_call_customer")}
-              onPress={callContact}
-              disabled={!contactPhone}
-            />
-            <ActionButton
-              icon="mail-outline"
-              label={t("field_engineer_email_customer")}
-              onPress={emailContact}
-              disabled={!contactEmail}
-            />
-            <ActionButton
-              icon="navigate-outline"
-              label={t("field_engineer_navigate_customer_address")}
-              onPress={navigateToSite}
-              disabled={!navigationTarget}
-            />
           </View>
 
           <SectionCard title={t("field_engineer_customer_information")}>
@@ -844,59 +902,36 @@ const ProjectJobDetail = ({ route, navigation }) => {
               value={project.alternateContact}
             />
             <DetailRow
-              label={t("project_jobs_project_location")}
-              value={project.projectLocation}
-              actionIconName="navigate-outline"
-              onPress={navigateToSite}
-            />
-            <DetailRow
               label={t("location")}
-              value={project.projectLocation ? "" : project.customerAddress}
+              value={project.customerAddress}
               actionIconName="navigate-outline"
-              onPress={navigateToSite}
+              onPress={navigateToCustomer}
             />
           </SectionCard>
 
-          <SectionCard title={t("project_jobs_project_details")}>
-            <DetailRow
-              label={t("project_jobs_project_id")}
-              value={project.extId}
-            />
-            <DetailRow
-              label={t("project_jobs_project_leader")}
-              value={project.projectLeader}
-            />
-            <DetailRow
-              label={t("field_engineer_planned_start")}
-              value={formatDate(project.plannedStart)}
-            />
-            <DetailRow
-              label={t("project_jobs_planned_finish")}
-              value={formatDate(project.plannedFinish)}
-            />
-          </SectionCard>
-
-          <SectionCard title={t("project_jobs_scope_of_work")}>
-            {reviewItems.length ? (
-              reviewItems.map((item) => (
-                <View key={item.id} style={styles.reviewItemRow}>
-                  <Text style={styles.reviewItemTitle}>{item.title}</Text>
-                  <TouchableOpacity
-                    style={styles.outlineButton}
-                    onPress={() => setReviewModalItem(item)}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.outlineButtonText}>
-                      {t("field_engineer_view_review_item")}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              ))
-            ) : (
-              <Text style={styles.mutedText}>
-                {t("project_jobs_no_scope_of_work")}
-              </Text>
-            )}
+          <SectionCard title={t("project_jobs_documents")}>
+            {reviewItems.length
+              ? reviewItems.map((item) =>
+                  renderDocumentRow({
+                    key: item.id,
+                    title:
+                      reviewItems.length > 1
+                        ? item.title
+                        : t("project_jobs_scope_of_work"),
+                    onPress: () => setReviewModalItem(item),
+                  })
+                )
+              : renderDocumentRow({
+                  key: "scope-of-work",
+                  title: t("project_jobs_scope_of_work"),
+                })}
+            {renderDocumentRow({
+              key: "job-card",
+              title: t("project_jobs_job_card"),
+              onPress: hasJobCard ? viewJobCard : undefined,
+              loading: jobCardLoading,
+              viewed: hasJobCard && jobCardViewed,
+            })}
           </SectionCard>
 
           <SectionCard
@@ -918,40 +953,6 @@ const ProjectJobDetail = ({ route, navigation }) => {
           </SectionCard>
 
           <SectionCard title={t("field_engineer_customer_signoff")}>
-            <View style={styles.reviewItemRow}>
-              <View style={styles.detailTextContainer}>
-                <Text style={styles.reviewItemTitle}>
-                  {t("project_jobs_job_card")}
-                </Text>
-                {hasJobCard && jobCardViewed && (
-                  <Text style={styles.viewedText}>
-                    {t("project_jobs_job_card_viewed")}
-                  </Text>
-                )}
-              </View>
-              <TouchableOpacity
-                style={[
-                  styles.outlineButton,
-                  !hasJobCard && styles.actionButtonDisabled,
-                ]}
-                onPress={viewJobCard}
-                disabled={!hasJobCard || jobCardLoading}
-                accessibilityRole="button"
-              >
-                {jobCardLoading ? (
-                  <ActivityIndicator size="small" color="#005eb8" />
-                ) : (
-                  <Text style={styles.outlineButtonText}>
-                    {t("field_engineer_view_review_item")}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
-            {!hasJobCard && (
-              <Text style={styles.warningText}>
-                {t("project_jobs_job_card_missing")}
-              </Text>
-            )}
             {mustViewJobCard && (
               <Text style={styles.mutedText}>
                 {t("project_jobs_job_card_view_first")}
@@ -1355,33 +1356,27 @@ const styles = StyleSheet.create({
     color: "#4b5563",
     marginTop: 8,
   },
-  actionsRow: {
+  heroDivider: {
+    borderTopWidth: 1,
+    borderTopColor: "#e5e7eb",
+    marginTop: 10,
+    paddingTop: 8,
+    rowGap: 3,
+  },
+  heroInfo: {
+    color: "#374151",
+    fontSize: 13,
+  },
+  heroSiteRow: {
     flexDirection: "row",
+    alignItems: "center",
     columnGap: 8,
   },
-  actionButton: {
+  heroSiteText: {
     flex: 1,
-    minHeight: 70,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#b9d5ef",
-    padding: 8,
   },
   actionButtonDisabled: {
     opacity: 0.45,
-  },
-  actionButtonText: {
-    color: "#111827",
-    fontSize: 12,
-    fontWeight: "bold",
-    textAlign: "center",
-    marginTop: 5,
-  },
-  disabledText: {
-    color: "#9ca3af",
   },
   sectionCard: {
     backgroundColor: "#fff",
@@ -1437,10 +1432,6 @@ const styles = StyleSheet.create({
   },
   mutedText: {
     color: "#6b7280",
-    fontSize: 13,
-  },
-  warningText: {
-    color: "#92400e",
     fontSize: 13,
   },
   viewedText: {

@@ -261,7 +261,14 @@ const ProjectTaskDetail = ({ navigation, route }) => {
   };
 
   if (loading && !refreshing) {
-    return <Loader />;
+    return (
+      <View style={styles.container}>
+        <ScreenHeader left={headerLeft()} />
+        <View style={styles.container}>
+          <Loader color="#005eb8" />
+        </View>
+      </View>
+    );
   }
 
   const timeEntryBlockedMessage = getTimeEntryBlockedMessage();

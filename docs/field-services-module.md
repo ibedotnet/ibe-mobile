@@ -14,6 +14,7 @@ Access is controlled from the logged-in user's `accessRoles` value.
 | --- | --- |
 | `FieldServices` | Shows the Jobs card and allows the user to work with assigned jobs. |
 | `FieldServicesAdmin` | Shows the Jobs card and the Job Settings menu. Admin access implies normal Field Services access. |
+| `ProjectJobs` | Shows the Project Jobs card. Independent of the Field Services roles; give both values to see both cards. |
 
 The app checks `accessRoles` / `User-accessRoles`. It does not use `User-access`, because that field is a boolean.
 
@@ -66,24 +67,22 @@ The Job Detail screen is the main execution workspace. It displays:
 
 ### Project Jobs
 
-The Home screen shows a Project Jobs card directly below Jobs, using the same Field Services access check. It lists open projects for the logged-in person, matching the web "Search List Projects" screen:
+The Home screen shows a Project Jobs card directly below Jobs for users with the `ProjectJobs` access role. It lists open projects for the logged-in person, matching the web "Search List Projects" screen:
 
 | Rule | Condition |
 | --- | --- |
 | Open | `ProjectWBS-percentComplete != 100` |
-| Mine | `ProjectWBS-assigned` contains the person, or `ProjectWBS-responsible` is the person |
+| Mine | `ProjectWBS-assigned` contains the person (projects the person only leads are not listed) |
 
 Each project shows Project ID, customer, description, planned finish, and percent complete. The search box filters the loaded projects by Project ID, customer, or description.
 
 #### Project Detail
 
-Tapping a project opens Project Detail. The header shows the customer and Project ID; there is no SLA section.
+Tapping a project opens Project Detail. The header shows the customer, Project ID, % complete, description, project leader, planned start–finish and Site (`ProjectWBS-location`, with a Navigate icon) — each line hidden when empty; there is no SLA section.
 
 | Section | Content and source |
 | --- | --- |
-| Actions | Call, Email, Navigate. Contact is the project billing contact (`ProjectWBS-billingContactID`), falling back to the customer's primary contact. |
-| Customer Information | Customer, contact, email, phone, alternate contact (`ProjectWBS-alternateContact`), project location (`ProjectWBS-location`) or customer address. |
-| Project Details | Project ID, project leader, planned start and finish. |
+| Customer Information | Customer, contact, email, phone, alternate contact (`ProjectWBS-alternateContact`), customer location (hidden when the customer has no address; the project site is shown in the header instead). Email, phone and location rows have Email, Call and Navigate icons. Contact is the project billing contact (`ProjectWBS-billingContactID`), falling back to the customer's primary contact. |
 | Scope of Work | The same review items Job Detail resolves for the project (review templates plus `src/config/fieldServiceReviewOverrides.js`), excluding the Job Card. |
 | Tasks | Tasks with `Task-projectWbsID` = project id and `Task-billingMilestone` not true, intStatus 0 or 1. Shows service, description, planned and actual quantity, and done (`Task-percentComplete` = 100). |
 | Customer Sign-Off | Job Card from `ProjectWBS-jobCardID`, sign-off status, Collect Customer Sign-Off, Send Job Card. |

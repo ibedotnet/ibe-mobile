@@ -25,6 +25,7 @@ import { fetchAndCacheResource } from "../utils/APIUtils";
 import {
   fetchFieldEngineerTasks,
   hasFieldEngineerRole,
+  hasProjectJobsRole,
 } from "../utils/FieldEngineerUtils";
 import { fetchProjectJobs } from "../utils/ProjectJobUtils";
 import { screenDimension } from "../utils/ScreenUtils";
@@ -53,6 +54,10 @@ const Home = ({ route, navigation }) => {
   const authenticationResult = route?.params?.authenticationResult ?? {};
   const canAccessFieldEngineer = useMemo(
     () => hasFieldEngineerRole(authenticationResult),
+    [authenticationResult]
+  );
+  const canAccessProjectJobs = useMemo(
+    () => hasProjectJobsRole(authenticationResult),
     [authenticationResult]
   );
 
@@ -154,7 +159,7 @@ const Home = ({ route, navigation }) => {
   useEffect(() => {
     const loadProjectJobCount = async () => {
       setProjectJobCount(null);
-      if (!canAccessFieldEngineer) {
+      if (!canAccessProjectJobs) {
         return;
       }
 
@@ -167,7 +172,7 @@ const Home = ({ route, navigation }) => {
     };
 
     loadProjectJobCount();
-  }, [canAccessFieldEngineer]);
+  }, [canAccessProjectJobs]);
 
   /**
    * Gets the source object for the user image.
@@ -437,7 +442,7 @@ const Home = ({ route, navigation }) => {
             count: fieldEngineerTaskCount,
             showBetaBadge: false,
           })}
-        {canAccessFieldEngineer &&
+        {canAccessProjectJobs &&
           renderHomeCard({
             title: t("project_jobs"),
             subtitle: t("project_jobs_card_description"),

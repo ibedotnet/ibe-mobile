@@ -46,13 +46,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#232323",
-          "image": "./src/assets/images/ibe-splash-white.png",
+          "backgroundColor": "#ffffff",
+          "image": "./src/assets/images/ibe-splash.png",
           "dark": {
-            "image": "./src/assets/images/ibe-splash-white.png",
-            "backgroundColor": "#000000"
+            "image": "./src/assets/images/ibe-splash.png",
+            "backgroundColor": "#ffffff"
           },
-          "imageWidth": 200
+          "imageWidth": 220
         }
       ],
       "@react-native-community/datetimepicker",
