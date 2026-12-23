@@ -46,6 +46,7 @@
     "expo-video": "~58.0.14",
     "i18next": "^23.10.1",
     "jest-expo": "~58.0.17",
+    "pdf-lib": "^1.17.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-i18next": "^14.1.0",

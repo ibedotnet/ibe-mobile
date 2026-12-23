@@ -27,6 +27,7 @@ import { screenDimension } from "../utils/ScreenUtils";
 import { showToast } from "../utils/MessageUtils";
 import {
   fetchProjectTaskDetail,
+  fetchProjectTaskSignOffs,
   fetchProjectTaskTimeEntries,
   saveProjectTaskActualQuantity,
   saveProjectTaskDone,
@@ -42,6 +43,17 @@ const formatDate = (value) => {
     return "";
   }
   return format(parsedDate, convertToDateFNSFormat(APP.LOGIN_USER_DATE_FORMAT));
+};
+
+const formatDateTime = (value) => {
+  const parsedDate = new Date(value);
+  if (!value || !isValid(parsedDate)) {
+    return "";
+  }
+  return format(
+    parsedDate,
+    `${convertToDateFNSFormat(APP.LOGIN_USER_DATE_FORMAT)} HH:mm`
+  );
 };
 
 const parseDecimal = (value) => {
@@ -89,6 +101,7 @@ const ProjectTaskDetail = ({ navigation, route }) => {
   const [entryRemark, setEntryRemark] = useState("");
   const [savingTime, setSavingTime] = useState(false);
   const [descriptionVisible, setDescriptionVisible] = useState(false);
+  const [signOff, setSignOff] = useState(null);
 
   const loadTask = useCallback(
     async ({ isRefresh = false } = {}) => {
@@ -104,11 +117,15 @@ const ProjectTaskDetail = ({ navigation, route }) => {
       setError(null);
 
       try {
-        const [detail, entries] = await Promise.all([
+        const [detail, entries, signOffs] = await Promise.all([
           fetchProjectTaskDetail(taskId),
           fetchProjectTaskTimeEntries(taskId).catch((entriesError) => {
             console.error("Error loading task time entries:", entriesError);
             return [];
+          }),
+          fetchProjectTaskSignOffs([{ id: taskId }]).catch((signOffError) => {
+            console.error("Error loading task sign-off:", signOffError);
+            return {};
           }),
         ]);
 
@@ -118,6 +135,7 @@ const ProjectTaskDetail = ({ navigation, route }) => {
         }
 
         setTask(detail);
+        setSignOff(signOffs[taskId] || null);
         setActualQuantityInput(formatNumber(detail.actualQuantityValue));
         setTimeEntries(entries);
       } catch (loadError) {
@@ -443,6 +461,40 @@ const ProjectTaskDetail = ({ navigation, route }) => {
               </View>
 
               <View style={styles.sectionCard}>
+                <Text style={styles.sectionTitle}>
+                  {t("field_engineer_customer_signoff")}
+                </Text>
+                {signOff ? (
+                  <View style={styles.signOffRow}>
+                    <Ionicons
+                      name={
+                        signOff.type === "skipped"
+                          ? "alert-circle-outline"
+                          : "checkmark-circle"
+                      }
+                      size={20}
+                      color={signOff.type === "skipped" ? "#c2410c" : "#17633a"}
+                    />
+                    <Text style={styles.signOffText}>
+                      {signOff.type === "skipped"
+                        ? t("project_jobs_task_signoff_skipped", {
+                            date: formatDateTime(signOff.timestamp),
+                            reason: signOff.reason,
+                          })
+                        : t("project_jobs_task_signoff_signed", {
+                            name: signOff.customerName,
+                            date: formatDateTime(signOff.timestamp),
+                          })}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.signOffMutedText}>
+                    {t("project_jobs_task_signoff_none")}
+                  </Text>
+                )}
+              </View>
+
+              <View style={styles.sectionCard}>
                 <View style={styles.sectionHeader}>
                   <Text style={styles.sectionTitle}>
                     {t("project_jobs_time_entry")}
@@ -643,6 +695,20 @@ const styles = StyleSheet.create({
     color: "#111827",
     fontSize: 17,
     fontWeight: "bold",
+  },
+  signOffRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    columnGap: 8,
+  },
+  signOffText: {
+    flex: 1,
+    color: "#111827",
+    fontSize: 14,
+  },
+  signOffMutedText: {
+    color: "#6b7280",
+    fontSize: 13,
   },
   subSectionTitle: {
     color: "#111827",

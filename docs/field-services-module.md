@@ -83,16 +83,23 @@ Tapping a project opens Project Detail. The header shows the customer, Project I
 | Section | Content and source |
 | --- | --- |
 | Customer Information | Customer, contact, email, phone, alternate contact (`ProjectWBS-alternateContact`), customer location (hidden when the customer has no address; the project site is shown in the header instead). Email, phone and location rows have Email, Call and Navigate icons. Contact is the project billing contact (`ProjectWBS-billingContactID`), falling back to the customer's primary contact. |
-| Scope of Work | The same review items Job Detail resolves for the project (review templates plus `src/config/fieldServiceReviewOverrides.js`), excluding the Job Card. |
+| Job Documents | Scope of Work (the review items Job Detail resolves: review templates plus `src/config/fieldServiceReviewOverrides.js`, excluding the Job Card) and one Job Card row ("Not printed yet. Print it in iBE Web." when missing). Once signed, the Job Card row opens the signed copy and shows "Signed". Each row shows View, or "Not available". |
 | Tasks | Tasks with `Task-projectWbsID` = project id and `Task-billingMilestone` not true, intStatus 0 or 1. Shows service, description, planned and actual quantity, and done (`Task-percentComplete` = 100). |
-| Customer Sign-Off | Job Card from `ProjectWBS-jobCardID`, sign-off status, Collect Customer Sign-Off, Send Job Card. |
+| Customer Sign-Off | Sign-off status, Collect Customer Sign-Off, Send Job Card. |
 
 Job Card and sign-off rules:
 
-- If the project has a Job Card, it must be viewed in this session before sign-off can be collected. If it has none, sign-off is still allowed and a note asks for it to be generated in iBE Web.
+- The original Job Card is `ProjectWBS-jobCardID`, printed from iBE Web (Job Traveller). Sign-off is blocked until it exists, and it must be viewed in this session before sign-off can be collected.
+- Project Task Detail shows a read-only Customer Sign-Off card: signed by whom and when, skipped with the reason, or not collected yet.
 - On iOS the Job Card opens in the app. On Android it opens through the share sheet.
-- Send Job Card opens the device share sheet with the PDF attached, so the engineer can pick Outlook.
-- One signature (or skip reason) is uploaded once and recorded on every task of the project, in each task's `FieldServiceExecution.signOff` with a sign-off history entry. The task's checklist, photos and status are kept. The same sign-off then shows on each task's Job Detail screen.
+- The sign-off sheet takes the customer's name and signature (or a skip reason), and the engineer's signature, which is always required. The engineer's name comes from the logged-in user. Each signature is a "Tap to sign" box that opens a full-screen signing view (`src/components/SignatureField.js`), so scrolling the sheet cannot draw on a signature.
+- The added sign-off page carries only the Project ID, then the engineer and customer signature boxes, each with name and date. Signatures are drawn as vector paths, centred and scaled to the box.
+- On save, the app builds a signed Job Card PDF on the device (`src/utils/JobCardPdfUtils.js`, pdf-lib). It is the original Job Card plus the sign-off page (or the skip reason in place of the customer signature). If the original is not a PDF, the signed file is the sign-off page alone.
+- The signed PDF is uploaded as `JobCard-Signed-<projectId>-<yyyyMMdd-HHmmss>.pdf` and added to `ProjectWBS-files`. The original stays as it is. The newest `JobCard-Signed-` file in the project's files is the signed copy.
+- The app shows one Job Card. It uses the signed copy only when it was created after the current original; the creation time is read from the attachment ids. If the Job Card was reprinted in web after the last sign-off, the row opens the new original with "Reprinted after the last sign-off. Collect sign-off again." If there is no original, a signed copy is ignored and sign-off stays blocked.
+- Viewing the Job Card (original or signed) counts as viewed. If the project's Job Card changes on refresh, it must be viewed again. Re-signing always starts from the original, never from an earlier signed copy.
+- One customer signature (or skip reason) is uploaded once and recorded on every task of the project, in each task's `FieldServiceExecution.signOff` with a sign-off history entry. The task's checklist, photos and status are kept. The same sign-off then shows on each task's Job Detail screen.
+- Send Job Card opens a sheet with checkboxes for Me (logged-in person's preferred email), My Manager (`Resource-manager` of the employee record) and the customer contact, plus an Other email field. More than one recipient can be chosen. It emails the same file the Job Card row opens (signed copy, otherwise the original), through `MailApi.sendMailWithFiles`, linked to the project. "Share with another app" opens the device share sheet as a fallback.
 - If some tasks fail to save, the screen reports how many were saved; pulling to refresh shows the current state.
 
 #### Task Detail

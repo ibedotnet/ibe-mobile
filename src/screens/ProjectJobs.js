@@ -117,7 +117,7 @@ const ProjectJobs = ({ navigation }) => {
       >
         <View style={styles.projectTopRow}>
           <Text style={styles.projectId} numberOfLines={1}>
-            {project.extId || project.id}
+            {project.extId}
           </Text>
           <View style={styles.progressPill}>
             <Text style={styles.progressText}>

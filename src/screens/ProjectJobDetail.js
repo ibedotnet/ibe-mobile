@@ -11,7 +11,6 @@ import {
   Alert,
   Linking,
   Modal,
-  PanResponder,
   Platform,
   RefreshControl,
   ScrollView,
@@ -29,7 +28,6 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { format, isValid } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { WebView } from "react-native-webview";
-import Svg, { Path } from "react-native-svg";
 
 import { APP } from "../constants";
 import CustomBackButton from "../components/CustomBackButton";
@@ -44,16 +42,32 @@ import {
   fetchAttachmentResourceInfo,
 } from "../utils/FieldEngineerUtils";
 import {
+  addAttachmentToProjectFiles,
+  fetchJobCardRecipients,
   fetchProjectJobDetail,
   fetchProjectReviewItems,
   fetchProjectTaskSignOffs,
   fetchProjectTasks,
+  fetchSignedJobCard,
   saveProjectTaskSignOffs,
+  sendJobCardEmail,
+  SIGNED_JOB_CARD_PREFIX,
 } from "../utils/ProjectJobUtils";
+import { buildSignedJobCardPdf } from "../utils/JobCardPdfUtils";
+import {
+  DEFAULT_SIGNATURE_PAD_WIDTH,
+  SIGNATURE_PAD_HEIGHT,
+  getSignaturePathData,
+  hasSignatureInk,
+} from "../components/SignaturePad";
+import SignatureField from "../components/SignatureField";
 import { LoggedInUserInfoContext } from "../../context/LoggedInUserInfoContext";
 
-const SIGNATURE_PAD_HEIGHT = 180;
-const DEFAULT_SIGNATURE_PAD_WIDTH = 320;
+const DEFAULT_PAD_SIZE = {
+  width: DEFAULT_SIGNATURE_PAD_WIDTH,
+  height: SIGNATURE_PAD_HEIGHT,
+};
+
 const JOB_CARD_EXTENSIONS = {
   "application/pdf": "pdf",
   "image/png": "png",
@@ -66,6 +80,8 @@ const JOB_CARD_MIME_TYPES = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
 };
+
+const MODAL_SWITCH_DELAY_MS = 400;
 
 const formatDate = (value, withTime = false) => {
   const parsedDate = new Date(value);
@@ -104,21 +120,26 @@ const getJobCardExtension = (mimeType = "", fileName = "") => {
     : "pdf";
 };
 
-const getSignaturePathData = (points = []) =>
-  points
-    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-    .join(" ");
+const escapeHtml = (value = "") =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
-const buildSignatureSvg = (paths = [], width = DEFAULT_SIGNATURE_PAD_WIDTH) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${SIGNATURE_PAD_HEIGHT}" viewBox="0 0 ${width} ${SIGNATURE_PAD_HEIGHT}">${paths
+const getRecordCreatedTime = (recordId = "") =>
+  /^[0-9a-f]{24}$/i.test(recordId) ? parseInt(recordId.slice(0, 8), 16) : 0;
+
+const formatFileTimestamp = (date = new Date()) =>
+  format(date, "yyyyMMdd-HHmmss");
+
+const buildSignatureSvg = (paths = [], { width, height } = DEFAULT_PAD_SIZE) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${paths
     .map(
       (points) =>
         `<path d="${getSignaturePathData(points)}" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`
     )
     .join("")}</svg>`;
-
-const hasSignatureInk = (paths = []) =>
-  paths.some((path) => Array.isArray(path) && path.length > 1);
 
 const getPersonDisplayName = (person = {}) =>
   person.knownAs ||
@@ -179,7 +200,16 @@ const ProjectJobDetail = ({ route, navigation }) => {
 
   const [reviewModalItem, setReviewModalItem] = useState(null);
   const [jobCardFile, setJobCardFile] = useState(null);
+  const [signedJobCard, setSignedJobCard] = useState(null);
   const [jobCardLoading, setJobCardLoading] = useState(false);
+  const preparedFilesRef = useRef({});
+
+  const [sendVisible, setSendVisible] = useState(false);
+  const [sendRecipients, setSendRecipients] = useState([]);
+  const [selectedRecipientKeys, setSelectedRecipientKeys] = useState([]);
+  const [otherEmail, setOtherEmail] = useState("");
+  const [loadingRecipients, setLoadingRecipients] = useState(false);
+  const [sendingJobCard, setSendingJobCard] = useState(false);
   const [jobCardViewed, setJobCardViewed] = useState(false);
   const [jobCardVisible, setJobCardVisible] = useState(false);
 
@@ -188,12 +218,11 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const [customerSignOffName, setCustomerSignOffName] = useState("");
   const [skipReason, setSkipReason] = useState("");
   const [signaturePaths, setSignaturePaths] = useState([]);
-  const [signaturePadWidth, setSignaturePadWidth] = useState(
-    DEFAULT_SIGNATURE_PAD_WIDTH
-  );
+  const [signaturePadSize, setSignaturePadSize] = useState(DEFAULT_PAD_SIZE);
+  const [engineerSignaturePaths, setEngineerSignaturePaths] = useState([]);
+  const [engineerPadSize, setEngineerPadSize] = useState(DEFAULT_PAD_SIZE);
   const [signOffValidationMessage, setSignOffValidationMessage] = useState("");
   const [savingSignOff, setSavingSignOff] = useState(false);
-  const signaturePathsRef = useRef([]);
 
   const doneTaskCount = useMemo(
     () => tasks.filter((task) => task.done).length,
@@ -222,6 +251,13 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const navigationTarget =
     project.customerNavigationLocation || project.customerAddress;
   const hasJobCard = !!project.jobCardId;
+  const signedIsCurrent =
+    hasJobCard &&
+    !!signedJobCard &&
+    getRecordCreatedTime(signedJobCard.attachmentId) >=
+      getRecordCreatedTime(project.jobCardId);
+  const currentSignedJobCard = signedIsCurrent ? signedJobCard : null;
+  const jobCardReprinted = hasJobCard && !!signedJobCard && !signedIsCurrent;
   const mustViewJobCard = hasJobCard && !jobCardViewed;
   const contactDisplay = [project.contactName, project.contactJobTitle]
     .filter(Boolean)
@@ -264,7 +300,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
         setProject(detail);
         setTasks(projectTasks);
 
-        const [projectReviewItems, signOffs] = await Promise.all([
+        const [projectReviewItems, signOffs, signedFile] = await Promise.all([
           fetchProjectReviewItems(detail).catch((reviewError) => {
             console.error("Error loading project scope of work:", reviewError);
             return [];
@@ -273,10 +309,15 @@ const ProjectJobDetail = ({ route, navigation }) => {
             console.error("Error loading project sign-offs:", signOffError);
             return {};
           }),
+          fetchSignedJobCard(detail).catch((signedError) => {
+            console.error("Error loading signed Job Card:", signedError);
+            return null;
+          }),
         ]);
 
         setReviewItems(projectReviewItems);
         setTaskSignOffs(signOffs);
+        setSignedJobCard(signedFile);
       } catch (loadError) {
         console.error("Error loading project job detail:", loadError);
         setError(t("project_jobs_error"));
@@ -310,6 +351,14 @@ const ProjectJobDetail = ({ route, navigation }) => {
     navigation.setOptions({ headerTitle: "", headerLeft });
   }, [headerLeft, navigation]);
 
+  const viewedJobCardIdRef = useRef(project.jobCardId);
+  useEffect(() => {
+    if (viewedJobCardIdRef.current !== project.jobCardId) {
+      viewedJobCardIdRef.current = project.jobCardId;
+      setJobCardViewed(false);
+    }
+  }, [project.jobCardId]);
+
   const openUrl = async (url) => {
     try {
       await Linking.openURL(url);
@@ -337,14 +386,14 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const navigateToSite = () => openMap(project.projectLocation);
   const navigateToCustomer = () => openMap(navigationTarget);
 
-  const prepareJobCardFile = async () => {
-    if (jobCardFile) {
-      return jobCardFile;
+  const prepareAttachmentFile = async (attachmentId, filePrefix) => {
+    if (preparedFilesRef.current[attachmentId]) {
+      return preparedFilesRef.current[attachmentId];
     }
 
-    const attachmentInfo = await fetchAttachmentResourceInfo(project.jobCardId);
+    const attachmentInfo = await fetchAttachmentResourceInfo(attachmentId);
     const cachedPath = await fetchAndCacheResource(
-      attachmentInfo.original || project.jobCardId
+      attachmentInfo.original || attachmentId
     );
 
     if (!cachedPath) {
@@ -359,14 +408,25 @@ const ProjectJobDetail = ({ route, navigation }) => {
       JOB_CARD_MIME_TYPES[extension] ||
       attachmentInfo.mimeType ||
       "application/pdf";
-    const fileUri = `${FileSystem.cacheDirectory}JobCard-${sanitizeFileNamePart(
+    const fileUri = `${FileSystem.cacheDirectory}${filePrefix}-${sanitizeFileNamePart(
       project.extId || project.id
     )}.${extension}`;
 
     await FileSystem.deleteAsync(fileUri, { idempotent: true });
     await FileSystem.copyAsync({ from: cachedPath, to: fileUri });
 
-    const preparedFile = { uri: fileUri, mimeType, extension };
+    const preparedFile = { uri: fileUri, mimeType, extension, attachmentId };
+    preparedFilesRef.current[attachmentId] = preparedFile;
+    return preparedFile;
+  };
+
+  const prepareJobCardFile = async () => {
+    const preparedFile = currentSignedJobCard
+      ? await prepareAttachmentFile(
+          currentSignedJobCard.attachmentId,
+          "JobCard-Signed"
+        )
+      : await prepareAttachmentFile(project.jobCardId, "JobCard");
     setJobCardFile(preparedFile);
     return preparedFile;
   };
@@ -403,71 +463,175 @@ const ProjectJobDetail = ({ route, navigation }) => {
     }
   };
 
+  const openJobCardPreview = async (preparedFile) => {
+    if (Platform.OS === "ios") {
+      setJobCardVisible(true);
+      return;
+    }
+    await shareJobCard(preparedFile);
+  };
+
   const viewJobCard = () =>
     runJobCardAction(async (preparedFile) => {
       setJobCardViewed(true);
-      if (Platform.OS === "ios") {
-        setJobCardVisible(true);
-        return;
-      }
-      await shareJobCard(preparedFile);
+      await openJobCardPreview(preparedFile);
     });
 
-  const sendJobCard = () => runJobCardAction(shareJobCard);
+  const openSendSheet = async () => {
+    if (!hasJobCard) {
+      showToast(t("project_jobs_job_card_missing"), "warning");
+      return;
+    }
 
-  const signaturePanResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderGrant: (event) => {
-          const point = {
-            x: Math.round(event.nativeEvent.locationX),
-            y: Math.round(event.nativeEvent.locationY),
-          };
-          signaturePathsRef.current = [...signaturePathsRef.current, [point]];
-          setSignaturePaths(signaturePathsRef.current);
-          setSignOffValidationMessage("");
-        },
-        onPanResponderMove: (event) => {
-          const paths = signaturePathsRef.current;
-          const currentPath = paths[paths.length - 1];
-          if (!currentPath) {
-            return;
-          }
+    setOtherEmail("");
+    setSendVisible(true);
+    setLoadingRecipients(true);
+    try {
+      const recipients = await fetchJobCardRecipients().catch(
+        (recipientError) => {
+          console.error("Error loading Job Card recipients:", recipientError);
+          return [];
+        }
+      );
+      const contactEmail = getEmailAddress(project.contactEmail);
+      const allRecipients = [
+        ...recipients
+          .filter((recipient) => getEmailAddress(recipient.email))
+          .map((recipient) => ({
+            ...recipient,
+            label:
+              recipient.key === "manager"
+                ? t("project_jobs_send_my_manager")
+                : t("project_jobs_send_me"),
+          })),
+        ...(contactEmail
+          ? [
+              {
+                key: "customer",
+                label: t("project_jobs_send_customer"),
+                name: project.contactName,
+                email: contactEmail,
+              },
+            ]
+          : []),
+      ];
+      const uniqueRecipients = allRecipients.filter(
+        (recipient, index) =>
+          allRecipients.findIndex(
+            (other) =>
+              other.email.toLowerCase() === recipient.email.toLowerCase()
+          ) === index
+      );
+      setSendRecipients(uniqueRecipients);
+      setSelectedRecipientKeys(
+        uniqueRecipients.some((recipient) => recipient.key === "me")
+          ? ["me"]
+          : []
+      );
+    } finally {
+      setLoadingRecipients(false);
+    }
+  };
 
-          const point = {
-            x: Math.round(event.nativeEvent.locationX),
-            y: Math.round(event.nativeEvent.locationY),
-          };
-          const previousPoint = currentPath[currentPath.length - 1];
-          if (
-            Math.abs(point.x - previousPoint.x) +
-              Math.abs(point.y - previousPoint.y) <
-            2
-          ) {
-            return;
-          }
+  const toggleRecipient = (key) =>
+    setSelectedRecipientKeys((currentKeys) =>
+      currentKeys.includes(key)
+        ? currentKeys.filter((currentKey) => currentKey !== key)
+        : [...currentKeys, key]
+    );
 
-          signaturePathsRef.current = [
-            ...paths.slice(0, -1),
-            [...currentPath, point],
-          ];
-          setSignaturePaths(signaturePathsRef.current);
-        },
-      }),
-    []
-  );
+  const sendJobCardByEmail = async () => {
+    const typedEmail = otherEmail.trim();
+    if (typedEmail && !getEmailAddress(typedEmail)) {
+      showToast(t("project_jobs_send_invalid_email"), "warning");
+      return;
+    }
+
+    const emails = [
+      ...sendRecipients
+        .filter((recipient) => selectedRecipientKeys.includes(recipient.key))
+        .map((recipient) => recipient.email),
+      ...(typedEmail ? [typedEmail] : []),
+    ].filter(
+      (email, index, list) =>
+        list.findIndex(
+          (other) => other.toLowerCase() === email.toLowerCase()
+        ) === index
+    );
+
+    if (!emails.length) {
+      showToast(t("project_jobs_send_select_recipient"), "warning");
+      return;
+    }
+
+    setSendingJobCard(true);
+    try {
+      const projectLabel = [project.extId, project.description]
+        .filter(Boolean)
+        .join(" - ");
+      await sendJobCardEmail({
+        projectId: project.id,
+        toRecipients: emails,
+        subject: t("project_jobs_send_subject", { project: projectLabel }),
+        body: `<p>${escapeHtml(
+          t(
+            currentSignedJobCard
+              ? "project_jobs_send_body_signed"
+              : "project_jobs_send_body",
+            { project: projectLabel }
+          )
+        )}</p>`,
+        attachmentId: currentSignedJobCard?.attachmentId || project.jobCardId,
+      });
+      showToast(t("project_jobs_send_success"));
+      setSendVisible(false);
+    } catch (sendError) {
+      console.error("Error emailing Job Card:", sendError);
+      showToast(t("project_jobs_send_failed"), "error");
+    } finally {
+      setSendingJobCard(false);
+    }
+  };
+
+  const shareJobCardFromSheet = () => {
+    setSendVisible(false);
+    setTimeout(() => runJobCardAction(shareJobCard), MODAL_SWITCH_DELAY_MS);
+  };
 
   const clearSignature = () => {
-    signaturePathsRef.current = [];
     setSignaturePaths([]);
+    setEngineerSignaturePaths([]);
+  };
+
+  const updateCustomerSignature = (paths, size) => {
+    setSignaturePaths(paths);
+    setSignaturePadSize(size);
+    setSignOffValidationMessage("");
+  };
+
+  const updateEngineerSignature = (paths, size) => {
+    setEngineerSignaturePaths(paths);
+    setEngineerPadSize(size);
+    setSignOffValidationMessage("");
+  };
+
+  const signatureFieldLabels = {
+    tapToSign: t("project_jobs_tap_to_sign"),
+    signAgain: t("project_jobs_sign_again"),
+    signHere: t("field_engineer_sign_here"),
+    clear: t("field_engineer_clear_signature"),
+    cancel: t("cancel"),
+    done: t("project_jobs_signature_done"),
   };
 
   const openSignOff = () => {
     if (!tasks.length) {
       showToast(t("project_jobs_signoff_no_tasks"), "warning");
+      return;
+    }
+
+    if (!hasJobCard) {
+      showToast(t("project_jobs_job_card_missing"), "warning");
       return;
     }
 
@@ -497,7 +661,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
       project.extId || project.id
     )}-${Date.now()}.svg`;
     const signatureUri = `${FileSystem.documentDirectory}${fileName}`;
-    const signatureSvg = buildSignatureSvg(signaturePaths, signaturePadWidth);
+    const signatureSvg = buildSignatureSvg(signaturePaths, signaturePadSize);
 
     await FileSystem.writeAsStringAsync(signatureUri, signatureSvg);
 
@@ -530,14 +694,108 @@ const ProjectJobDetail = ({ route, navigation }) => {
     };
   };
 
-  const persistSignOff = async ({ buildSignOff, eventKey, historyDetails }) => {
+  const readOriginalJobCardBase64 = async () => {
+    if (!hasJobCard) {
+      return null;
+    }
+    const originalFile = await prepareAttachmentFile(
+      project.jobCardId,
+      "JobCard"
+    );
+    if (originalFile.extension !== "pdf") {
+      return null;
+    }
+    return FileSystem.readAsStringAsync(originalFile.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  };
+
+  const createSignedJobCard = async ({ signedAt, engineerName, customer }) => {
+    const pdfBase64 = await buildSignedJobCardPdf({
+      jobCardBase64: await readOriginalJobCardBase64(),
+      title: t("project_jobs_signed_job_card_title"),
+      signedOn: formatDate(signedAt, true),
+      details: [
+        {
+          label: t("project_jobs_pdf_project"),
+          value: project.extId,
+        },
+      ],
+      customer: {
+        ...customer,
+        padWidth: signaturePadSize.width,
+        padHeight: signaturePadSize.height,
+      },
+      engineer: {
+        name: engineerName,
+        paths: engineerSignaturePaths,
+        padWidth: engineerPadSize.width,
+        padHeight: engineerPadSize.height,
+      },
+      labels: {
+        name: t("project_jobs_pdf_name"),
+        customerSignature: t("project_jobs_customer_signature"),
+        engineerSignature: t("project_jobs_engineer_signature"),
+        notSigned: t("project_jobs_pdf_not_signed"),
+        date: t("project_jobs_pdf_date"),
+      },
+    });
+
+    const fileName = `${SIGNED_JOB_CARD_PREFIX}${sanitizeFileNamePart(
+      project.extId || project.id
+    )}-${formatFileTimestamp(new Date(signedAt))}.pdf`;
+    const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+    await FileSystem.writeAsStringAsync(fileUri, pdfBase64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    const uploaded = await uploadBinaryResource(
+      fileUri,
+      false,
+      { type: "application/pdf", name: fileName, ocrCheck: "application/pdf" },
+      { client: APP.LOGIN_USER_CLIENT, user: APP.LOGIN_USER_ID }
+    );
+
+    if (!uploaded?.attachmentId) {
+      throw new Error("Signed Job Card upload did not return an attachment id");
+    }
+
+    await addAttachmentToProjectFiles(project.id, uploaded.attachmentId);
+
+    const signedFile = {
+      uri: fileUri,
+      mimeType: "application/pdf",
+      extension: "pdf",
+      attachmentId: uploaded.attachmentId,
+    };
+    preparedFilesRef.current[uploaded.attachmentId] = signedFile;
+    setSignedJobCard({ attachmentId: uploaded.attachmentId, fileName });
+    setJobCardFile(signedFile);
+    return uploaded.attachmentId;
+  };
+
+  const persistSignOff = async ({
+    buildSignOff,
+    eventKey,
+    historyDetails,
+    customer,
+  }) => {
     setSavingSignOff(true);
     try {
       const timestamp = new Date().toISOString();
       const collectorId = APP.LOGIN_USER_PERSON_ID || APP.LOGIN_USER_ID || "";
       const collectorName = getPersonDisplayName(loggedInUserInfo);
+      const [signedJobCardId, signOffDetails] = await Promise.all([
+        createSignedJobCard({
+          signedAt: timestamp,
+          engineerName: collectorName,
+          customer,
+        }),
+        buildSignOff(timestamp),
+      ]);
       const signOff = {
-        ...(await buildSignOff(timestamp)),
+        ...signOffDetails,
+        signedJobCardID: signedJobCardId,
         timestamp,
         projectId: project.id,
         projectExtID: project.extId,
@@ -593,6 +851,13 @@ const ProjectJobDetail = ({ route, navigation }) => {
       return;
     }
 
+    if (!hasSignatureInk(engineerSignaturePaths)) {
+      setSignOffValidationMessage(
+        t("project_jobs_engineer_signature_required")
+      );
+      return;
+    }
+
     Alert.alert(
       t("field_engineer_confirm_signoff_title"),
       t("project_jobs_confirm_signoff_message", { count: tasks.length }),
@@ -604,6 +869,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
             persistSignOff({
               eventKey: "field_engineer_signature_collected",
               historyDetails: { customerName },
+              customer: { name: customerName, paths: signaturePaths },
               buildSignOff: async (timestamp) => ({
                 type: "signed",
                 customerName,
@@ -624,6 +890,15 @@ const ProjectJobDetail = ({ route, navigation }) => {
       return;
     }
 
+    if (!hasSignatureInk(engineerSignaturePaths)) {
+      setSignOffValidationMessage(
+        t("project_jobs_engineer_signature_required")
+      );
+      return;
+    }
+
+    const customerName = customerSignOffName.trim();
+
     Alert.alert(
       t("field_engineer_confirm_skip_signoff_title"),
       t("project_jobs_confirm_skip_message", { count: tasks.length }),
@@ -635,6 +910,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
             persistSignOff({
               eventKey: "field_engineer_signature_skipped",
               historyDetails: { reason },
+              customer: { name: customerName, paths: [], skipReason: reason },
               buildSignOff: async () => ({
                 type: "skipped",
                 reason,
@@ -691,15 +967,33 @@ const ProjectJobDetail = ({ route, navigation }) => {
     );
   };
 
-  const renderDocumentRow = ({ key, title, onPress, loading, viewed }) => (
+  const renderDocumentRow = ({
+    key,
+    title,
+    onPress,
+    loading,
+    viewed,
+    signed,
+    note,
+    unavailableText,
+  }) => (
     <View key={key} style={styles.reviewItemRow}>
       <View style={styles.detailTextContainer}>
         <Text style={styles.reviewItemTitle}>{title}</Text>
-        {viewed && (
+        {!onPress && !!unavailableText && (
+          <Text style={styles.mutedText}>{unavailableText}</Text>
+        )}
+        {(signed || viewed) && (
           <Text style={styles.viewedText}>
-            {t("project_jobs_job_card_viewed")}
+            {[
+              signed && t("project_jobs_job_card_signed"),
+              viewed && t("project_jobs_job_card_viewed"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </Text>
         )}
+        {!!note && <Text style={styles.mutedText}>{note}</Text>}
       </View>
       {onPress ? (
         <TouchableOpacity
@@ -931,6 +1225,11 @@ const ProjectJobDetail = ({ route, navigation }) => {
               onPress: hasJobCard ? viewJobCard : undefined,
               loading: jobCardLoading,
               viewed: hasJobCard && jobCardViewed,
+              signed: !!currentSignedJobCard,
+              note: jobCardReprinted
+                ? t("project_jobs_job_card_reprinted")
+                : "",
+              unavailableText: t("project_jobs_job_card_not_printed"),
             })}
           </SectionCard>
 
@@ -953,6 +1252,11 @@ const ProjectJobDetail = ({ route, navigation }) => {
           </SectionCard>
 
           <SectionCard title={t("field_engineer_customer_signoff")}>
+            {!hasJobCard && (
+              <Text style={styles.mutedText}>
+                {t("project_jobs_job_card_missing")}
+              </Text>
+            )}
             {mustViewJobCard && (
               <Text style={styles.mutedText}>
                 {t("project_jobs_job_card_view_first")}
@@ -964,7 +1268,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
             <TouchableOpacity
               style={[
                 styles.primaryButton,
-                (mustViewJobCard || !tasks.length) &&
+                (!hasJobCard || mustViewJobCard || !tasks.length) &&
                   styles.actionButtonDisabled,
               ]}
               onPress={openSignOff}
@@ -982,11 +1286,11 @@ const ProjectJobDetail = ({ route, navigation }) => {
                 styles.secondaryButton,
                 (!hasJobCard || jobCardLoading) && styles.actionButtonDisabled,
               ]}
-              onPress={sendJobCard}
+              onPress={openSendSheet}
               disabled={!hasJobCard || jobCardLoading}
               accessibilityRole="button"
             >
-              <Ionicons name="share-outline" size={20} color="#005eb8" />
+              <Ionicons name="mail-outline" size={20} color="#005eb8" />
               <Text style={styles.secondaryButtonText}>
                 {t("project_jobs_send_job_card")}
               </Text>
@@ -1047,11 +1351,14 @@ const ProjectJobDetail = ({ route, navigation }) => {
                 </Text>
                 <View style={styles.sheetHeaderActions}>
                   <TouchableOpacity
-                    onPress={sendJobCard}
+                    onPress={() => {
+                      setJobCardVisible(false);
+                      setTimeout(openSendSheet, MODAL_SWITCH_DELAY_MS);
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel={t("project_jobs_send_job_card")}
                   >
-                    <Ionicons name="share-outline" size={24} color="#005eb8" />
+                    <Ionicons name="mail-outline" size={24} color="#005eb8" />
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => setJobCardVisible(false)}>
                     <Ionicons name="close-outline" size={26} color="#111827" />
@@ -1163,65 +1470,12 @@ const ProjectJobDetail = ({ route, navigation }) => {
                     <Text style={styles.detailLabel}>
                       {t("field_engineer_customer_signature")}
                     </Text>
-                    <View
-                      style={styles.signaturePad}
-                      onLayout={(event) =>
-                        setSignaturePadWidth(
-                          Math.round(event.nativeEvent.layout.width) ||
-                            DEFAULT_SIGNATURE_PAD_WIDTH
-                        )
-                      }
-                      {...signaturePanResponder.panHandlers}
-                    >
-                      <Svg
-                        width="100%"
-                        height={SIGNATURE_PAD_HEIGHT}
-                        viewBox={`0 0 ${signaturePadWidth} ${SIGNATURE_PAD_HEIGHT}`}
-                      >
-                        {signaturePaths.map((path, index) => (
-                          <Path
-                            key={`signature-${index}`}
-                            d={getSignaturePathData(path)}
-                            fill="none"
-                            stroke="#111827"
-                            strokeWidth={3}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        ))}
-                      </Svg>
-                      {!signaturePaths.length && (
-                        <Text style={styles.signaturePlaceholder}>
-                          {t("field_engineer_sign_here")}
-                        </Text>
-                      )}
-                    </View>
-                    <TouchableOpacity
-                      style={styles.clearSignatureButton}
-                      onPress={clearSignature}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.outlineButtonText}>
-                        {t("field_engineer_clear_signature")}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.primaryButton,
-                        savingSignOff && styles.actionButtonDisabled,
-                      ]}
-                      onPress={saveSignatureSignOff}
-                      disabled={savingSignOff}
-                      accessibilityRole="button"
-                    >
-                      {savingSignOff ? (
-                        <ActivityIndicator color="#fff" />
-                      ) : (
-                        <Text style={styles.primaryButtonText}>
-                          {t("field_engineer_save_signoff")}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
+                    <SignatureField
+                      title={t("project_jobs_customer_signature")}
+                      paths={signaturePaths}
+                      onChange={updateCustomerSignature}
+                      labels={signatureFieldLabels}
+                    />
                   </View>
                 ) : (
                   <View>
@@ -1254,25 +1508,169 @@ const ProjectJobDetail = ({ route, navigation }) => {
                         </TouchableOpacity>
                       ))}
                     </View>
-                    <TouchableOpacity
-                      style={[
-                        styles.primaryButton,
-                        savingSignOff && styles.actionButtonDisabled,
-                      ]}
-                      onPress={saveSkippedSignOff}
-                      disabled={savingSignOff}
-                      accessibilityRole="button"
-                    >
-                      {savingSignOff ? (
-                        <ActivityIndicator color="#fff" />
-                      ) : (
-                        <Text style={styles.primaryButtonText}>
-                          {t("field_engineer_save_skip_reason")}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
                   </View>
                 )}
+
+                <View style={styles.engineerSignOffBlock}>
+                  <Text style={styles.detailLabel}>
+                    {t("project_jobs_engineer_signature")}
+                  </Text>
+                  <Text style={styles.engineerNameText}>
+                    {getPersonDisplayName(loggedInUserInfo)}
+                  </Text>
+                  <SignatureField
+                    title={t("project_jobs_engineer_signature")}
+                    paths={engineerSignaturePaths}
+                    onChange={updateEngineerSignature}
+                    labels={signatureFieldLabels}
+                  />
+                </View>
+
+                {savingSignOff && (
+                  <Text style={styles.mutedText}>
+                    {t("project_jobs_signoff_saving")}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  style={[
+                    styles.primaryButton,
+                    savingSignOff && styles.actionButtonDisabled,
+                  ]}
+                  onPress={
+                    signOffMode === "signature"
+                      ? saveSignatureSignOff
+                      : saveSkippedSignOff
+                  }
+                  disabled={savingSignOff}
+                  accessibilityRole="button"
+                >
+                  {savingSignOff ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <Text style={styles.primaryButtonText}>
+                      {signOffMode === "signature"
+                        ? t("field_engineer_save_signoff")
+                        : t("field_engineer_save_skip_reason")}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </SafeAreaView>
+        </Modal>
+
+        <Modal
+          visible={sendVisible}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => !sendingJobCard && setSendVisible(false)}
+        >
+          <SafeAreaView
+            style={styles.modalBackdrop}
+            edges={["top", "right", "bottom", "left"]}
+          >
+            <View style={styles.sheet}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>
+                  {t("project_jobs_send_job_card")}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setSendVisible(false)}
+                  disabled={sendingJobCard}
+                >
+                  <Ionicons name="close-outline" size={26} color="#111827" />
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                contentContainerStyle={styles.sheetContent}
+                keyboardShouldPersistTaps="handled"
+              >
+                <Text style={styles.mutedText}>
+                  {currentSignedJobCard
+                    ? t("project_jobs_send_signed_copy")
+                    : t("project_jobs_send_unsigned_copy")}
+                </Text>
+                <Text style={styles.detailLabel}>
+                  {t("project_jobs_send_to")}
+                </Text>
+                {loadingRecipients ? (
+                  <ActivityIndicator size="small" color="#005eb8" />
+                ) : (
+                  sendRecipients.map((recipient) => {
+                    const selected = selectedRecipientKeys.includes(
+                      recipient.key
+                    );
+                    return (
+                      <TouchableOpacity
+                        key={recipient.key}
+                        style={styles.recipientRow}
+                        onPress={() => toggleRecipient(recipient.key)}
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: selected }}
+                      >
+                        <Ionicons
+                          name={selected ? "checkbox" : "square-outline"}
+                          size={22}
+                          color="#005eb8"
+                        />
+                        <View style={styles.detailTextContainer}>
+                          <Text style={styles.reviewItemTitle}>
+                            {recipient.label}
+                          </Text>
+                          <Text style={styles.mutedText}>
+                            {[recipient.name, recipient.email]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })
+                )}
+                <Text style={styles.detailLabel}>
+                  {t("project_jobs_send_other_email")}
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  value={otherEmail}
+                  onChangeText={setOtherEmail}
+                  placeholder="name@example.com"
+                  placeholderTextColor="#8a94a6"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  style={[
+                    styles.primaryButton,
+                    sendingJobCard && styles.actionButtonDisabled,
+                  ]}
+                  onPress={sendJobCardByEmail}
+                  disabled={sendingJobCard}
+                  accessibilityRole="button"
+                >
+                  {sendingJobCard ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <>
+                      <Ionicons name="send-outline" size={20} color="#fff" />
+                      <Text style={styles.primaryButtonText}>
+                        {t("project_jobs_send_email")}
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={shareJobCardFromSheet}
+                  disabled={sendingJobCard}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="share-outline" size={20} color="#005eb8" />
+                  <Text style={styles.secondaryButtonText}>
+                    {t("project_jobs_share_other_app")}
+                  </Text>
+                </TouchableOpacity>
               </ScrollView>
             </View>
           </SafeAreaView>
@@ -1640,24 +2038,25 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     textAlignVertical: "top",
   },
-  signaturePad: {
-    height: SIGNATURE_PAD_HEIGHT,
-    borderWidth: 1,
-    borderColor: "#b9d5ef",
-    borderRadius: 8,
-    backgroundColor: "#fbfdff",
-    justifyContent: "center",
-    overflow: "hidden",
+  engineerSignOffBlock: {
+    marginTop: 6,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#e5e7eb",
   },
-  signaturePlaceholder: {
-    position: "absolute",
-    alignSelf: "center",
-    color: "#9ca3af",
-    fontSize: 16,
+  engineerNameText: {
+    color: "#111827",
+    fontSize: 15,
+    fontWeight: "600",
+    marginBottom: 8,
   },
-  clearSignatureButton: {
-    alignSelf: "flex-end",
-    paddingVertical: 8,
+  recipientRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 10,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eef2f7",
   },
   reasonChips: {
     flexDirection: "row",

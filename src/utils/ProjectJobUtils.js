@@ -37,6 +37,7 @@ const PROJECT_JOB_FIELDS = [
 const PROJECT_JOB_DETAIL_FIELDS = [
   ...PROJECT_JOB_FIELDS,
   "ProjectWBS-jobCardID",
+  "ProjectWBS-files",
   "ProjectWBS-location",
   "ProjectWBS-alternateContact",
   "ProjectWBS-billingContactID",
@@ -98,6 +99,7 @@ const PROJECT_TASK_DETAIL_FIELDS = [
 const TIME_CONFIRMATION_FETCH_LIMIT = 100;
 const MAX_TIME_ENTRY_HOURS = 24;
 const DELETED_INT_STATUS = INTSTATUS.DELETED;
+const SIGNED_JOB_CARD_PREFIX = "JobCard-Signed-";
 
 const queryRecords = async ({
   queryFields,
@@ -260,6 +262,10 @@ const getProjectJobDetail = (record = {}) => {
   return {
     ...summary,
     jobCardId: getFirstText(record, ["ProjectWBS-jobCardID"]),
+    files: (Array.isArray(record["ProjectWBS-files"])
+      ? record["ProjectWBS-files"]
+      : []
+    ).filter((fileId) => typeof fileId === "string" && fileId),
     alternateContact: getFirstText(record, ["ProjectWBS-alternateContact"]),
     projectLocation: formatAddress(record["ProjectWBS-location"]),
     customerAddress: customerInfo.customerAddress,
@@ -445,29 +451,31 @@ const saveProjectTaskSignOffs = async ({
 }) => {
   const failedTasks = [];
 
-  for (const task of tasks) {
-    try {
-      const existingRecord = await fetchFieldServiceExecutionRecord(task);
-      const existingExecution = existingRecord
-        ? mapBackendExecutionRecord(existingRecord)
-        : {};
+  await Promise.all(
+    tasks.map(async (task) => {
+      try {
+        const existingRecord = await fetchFieldServiceExecutionRecord(task);
+        const existingExecution = existingRecord
+          ? mapBackendExecutionRecord(existingRecord)
+          : {};
 
-      await saveFieldServiceExecutionRecord({
-        task,
-        existingRecord,
-        executionState: {
-          signOff: { ...signOff, assignmentId: task.id },
-          signOffHistory: [
-            ...(existingExecution.signOffHistory || []),
-            historyEntry,
-          ],
-        },
-      });
-    } catch (error) {
-      console.error(`Error saving sign-off for task ${task.id}:`, error);
-      failedTasks.push(task);
-    }
-  }
+        await saveFieldServiceExecutionRecord({
+          task,
+          existingRecord,
+          executionState: {
+            signOff: { ...signOff, assignmentId: task.id },
+            signOffHistory: [
+              ...(existingExecution.signOffHistory || []),
+              historyEntry,
+            ],
+          },
+        });
+      } catch (error) {
+        console.error(`Error saving sign-off for task ${task.id}:`, error);
+        failedTasks.push(task);
+      }
+    })
+  );
 
   return {
     savedCount: tasks.length - failedTasks.length,
@@ -749,7 +757,197 @@ const saveProjectTaskTimeEntry = async ({
   return response;
 };
 
+const fetchSignedJobCard = async (project = {}) => {
+  const fileIds = project.files || [];
+  if (!fileIds.length) {
+    return null;
+  }
+
+  const records = await queryRecords({
+    queryFields: {
+      fields: [
+        "Attachment-id",
+        "Attachment-original",
+        "Attachment-sourceFile",
+        "Attachment-mIMEtype",
+      ],
+      where: [{ fieldName: "Attachment-id", operator: "in", value: fileIds }],
+    },
+    limit: fileIds.length,
+  });
+
+  const signed = records
+    .map((record) => ({
+      attachmentId: record["Attachment-id"] || "",
+      original: record["Attachment-original"] || "",
+      fileName: record["Attachment-sourceFile"] || "",
+    }))
+    .map((file) => ({
+      ...file,
+      signedName: file.fileName.slice(
+        file.fileName.indexOf(SIGNED_JOB_CARD_PREFIX)
+      ),
+    }))
+    .filter(
+      (file) =>
+        file.attachmentId && file.fileName.includes(SIGNED_JOB_CARD_PREFIX)
+    )
+    .sort((a, b) => b.signedName.localeCompare(a.signedName));
+
+  return signed[0] || null;
+};
+
+const addAttachmentToProjectFiles = async (projectId, attachmentId) => {
+  const [record] = await queryRecords({
+    queryFields: {
+      fields: ["ProjectWBS-id", "ProjectWBS-files"],
+      where: [{ fieldName: "ProjectWBS-id", operator: "=", value: projectId }],
+    },
+  });
+  const currentFiles = Array.isArray(record?.["ProjectWBS-files"])
+    ? record["ProjectWBS-files"]
+    : [];
+
+  if (currentFiles.includes(attachmentId)) {
+    return;
+  }
+
+  const updateResponse = await updateFields(
+    {
+      data: [
+        {
+          "ProjectWBS-id": projectId,
+          "ProjectWBS-files": [...currentFiles, attachmentId],
+        },
+      ],
+    },
+    {
+      userID: APP.LOGIN_USER_ID,
+      client: APP.LOGIN_USER_CLIENT,
+      language: APP.LOGIN_USER_LANGUAGE,
+      testMode: TEST_MODE,
+      component: "platform",
+    }
+  );
+
+  if (hasUpdateFieldsError(updateResponse)) {
+    throw new Error(
+      getUpdateFieldsErrorMessage(updateResponse) ||
+        "Unable to attach the signed Job Card to the project."
+    );
+  }
+};
+
+const fetchJobCardRecipients = async () => {
+  const recipients = [];
+
+  try {
+    if (APP.LOGIN_USER_PERSON_ID) {
+      const [person] = await queryRecords({
+        queryFields: {
+          fields: ["Person-id", "Person-name-knownAs", "Person-preferredEmail"],
+          where: [
+            {
+              fieldName: "Person-id",
+              operator: "=",
+              value: APP.LOGIN_USER_PERSON_ID,
+            },
+          ],
+        },
+      });
+      if (person?.["Person-preferredEmail"]) {
+        recipients.push({
+          key: "me",
+          name: person["Person-name-knownAs"] || "",
+          email: person["Person-preferredEmail"],
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Error loading own email:", error);
+  }
+
+  try {
+    if (APP.LOGIN_USER_EMPLOYEE_ID) {
+      const [employee] = await queryRecords({
+        queryFields: {
+          fields: [
+            "Resource-id",
+            "Resource-manager",
+            "Resource-manager:Person-name-knownAs",
+            "Resource-manager:Person-preferredEmail",
+          ],
+          where: [
+            {
+              fieldName: "Resource-id",
+              operator: "=",
+              value: APP.LOGIN_USER_EMPLOYEE_ID,
+            },
+          ],
+        },
+      });
+      const managerEmail =
+        employee?.["Resource-manager:Person-preferredEmail"] || "";
+      if (managerEmail) {
+        recipients.push({
+          key: "manager",
+          name: employee["Resource-manager:Person-name-knownAs"] || "",
+          email: managerEmail,
+        });
+      }
+    }
+  } catch (error) {
+    console.error("Error loading manager email:", error);
+  }
+
+  return recipients;
+};
+
+const sendJobCardEmail = async ({
+  projectId,
+  toRecipients,
+  subject,
+  body,
+  attachmentId,
+}) => {
+  const response = await fetchData(
+    API_ENDPOINTS.INVOKE,
+    "POST",
+    { "Content-Type": "application/json" },
+    JSON.stringify({
+      interfaceName: "MailApi",
+      methodName: "sendMailWithFiles",
+      userID: APP.LOGIN_USER_ID,
+      paramsMap: {
+        subject,
+        body,
+        toRecipients,
+        from: APP.LOGIN_USER_ID,
+        ccRecipients: [],
+        msgType: "",
+        busObjCat: "ProjectWBS",
+        busObjID: projectId,
+        userID: APP.LOGIN_USER_ID,
+        client: String(APP.LOGIN_USER_CLIENT),
+        languageID: APP.LOGIN_USER_LANGUAGE,
+        attachments: attachmentId ? [attachmentId] : [],
+      },
+    })
+  );
+
+  if (!response || response.success === false) {
+    throw new Error(response?.message || "Unable to send the Job Card.");
+  }
+
+  return response;
+};
+
 export {
+  addAttachmentToProjectFiles,
+  fetchJobCardRecipients,
+  fetchSignedJobCard,
+  sendJobCardEmail,
+  SIGNED_JOB_CARD_PREFIX,
   fetchProjectJobDetail,
   fetchProjectJobs,
   fetchProjectReviewItems,
