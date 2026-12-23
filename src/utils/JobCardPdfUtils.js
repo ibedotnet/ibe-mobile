@@ -93,21 +93,21 @@ const buildSignedJobCardPdf = async ({
   });
   y -= 20;
 
-  details
-    .filter((detail) => detail && detail.value)
-    .forEach(({ label, value }) => {
-      const labelText = `${toPdfText(label)}: `;
-      const labelWidth = boldFont.widthOfTextAtSize(labelText, 10);
-      const lines = wrapText(value, font, 10, contentWidth - labelWidth);
-      drawLine(labelText, { bold: true });
-      lines.forEach((line, index) => {
-        drawLine(line, { x: MARGIN + labelWidth });
-        if (index < lines.length - 1) {
-          y -= 14;
-        }
-      });
-      y -= 16;
+  const visibleDetails = details.filter((detail) => detail && detail.value);
+
+  visibleDetails.forEach(({ label, value }) => {
+    const labelText = `${toPdfText(label)}: `;
+    const labelWidth = boldFont.widthOfTextAtSize(labelText, 10);
+    const lines = wrapText(value, font, 10, contentWidth - labelWidth);
+    drawLine(labelText, { bold: true });
+    lines.forEach((line, index) => {
+      drawLine(line, { x: MARGIN + labelWidth });
+      if (index < lines.length - 1) {
+        y -= 14;
+      }
     });
+    y -= 16;
+  });
 
   const drawSignatureBlock = ({
     heading,
@@ -116,10 +116,20 @@ const buildSignedJobCardPdf = async ({
     padWidth,
     padHeight,
     note,
+    statement,
   }) => {
     y -= 14;
     drawLine(heading, { size: 12, bold: true });
     y -= 8;
+
+    if (statement) {
+      y -= 8;
+      wrapText(statement, font, 10, contentWidth).forEach((line) => {
+        drawLine(line, { color: MUTED_COLOR });
+        y -= 14;
+      });
+      y += 4;
+    }
 
     const boxTop = y;
     page.drawRectangle({
@@ -209,6 +219,7 @@ const buildSignedJobCardPdf = async ({
       note: customer.skipReason
         ? `${labels.notSigned}: ${customer.skipReason}`
         : "",
+      statement: customer.skipReason ? "" : labels.statement,
     });
   }
 

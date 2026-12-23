@@ -221,7 +221,6 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const [signaturePadSize, setSignaturePadSize] = useState(DEFAULT_PAD_SIZE);
   const [engineerSignaturePaths, setEngineerSignaturePaths] = useState([]);
   const [engineerPadSize, setEngineerPadSize] = useState(DEFAULT_PAD_SIZE);
-  const [signOffValidationMessage, setSignOffValidationMessage] = useState("");
   const [savingSignOff, setSavingSignOff] = useState(false);
 
   const doneTaskCount = useMemo(
@@ -477,7 +476,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
       await openJobCardPreview(preparedFile);
     });
 
-  const openSendSheet = async () => {
+  const openSendSheet = async ({ preferCustomer = false } = {}) => {
     if (!hasJobCard) {
       showToast(t("project_jobs_job_card_missing"), "warning");
       return;
@@ -523,9 +522,14 @@ const ProjectJobDetail = ({ route, navigation }) => {
           ) === index
       );
       setSendRecipients(uniqueRecipients);
+      const preferredKey =
+        preferCustomer &&
+        uniqueRecipients.some((recipient) => recipient.key === "customer")
+          ? "customer"
+          : "me";
       setSelectedRecipientKeys(
-        uniqueRecipients.some((recipient) => recipient.key === "me")
-          ? ["me"]
+        uniqueRecipients.some((recipient) => recipient.key === preferredKey)
+          ? [preferredKey]
           : []
       );
     } finally {
@@ -606,23 +610,51 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const updateCustomerSignature = (paths, size) => {
     setSignaturePaths(paths);
     setSignaturePadSize(size);
-    setSignOffValidationMessage("");
   };
 
   const updateEngineerSignature = (paths, size) => {
     setEngineerSignaturePaths(paths);
     setEngineerPadSize(size);
-    setSignOffValidationMessage("");
   };
 
   const signatureFieldLabels = {
     tapToSign: t("project_jobs_tap_to_sign"),
-    signAgain: t("project_jobs_sign_again"),
+    tapToChange: t("project_jobs_tap_to_change"),
     signHere: t("field_engineer_sign_here"),
-    clear: t("field_engineer_clear_signature"),
+    clear: t("project_jobs_signature_clear"),
     cancel: t("cancel"),
     done: t("project_jobs_signature_done"),
   };
+
+  const signOffMissingItems = (
+    signOffMode === "signature"
+      ? [
+          !customerSignOffName.trim() && "project_jobs_missing_customer_name",
+          !hasSignatureInk(signaturePaths) &&
+            "project_jobs_missing_customer_signature",
+        ]
+      : [!skipReason.trim() && "project_jobs_missing_skip_reason"]
+  )
+    .concat(
+      !hasSignatureInk(engineerSignaturePaths) &&
+        "project_jobs_missing_engineer_signature"
+    )
+    .filter(Boolean)
+    .map((key) => t(key));
+  const canSaveSignOff = !signOffMissingItems.length && !savingSignOff;
+  const openTaskCount = tasks.length - doneTaskCount;
+
+  const buildConfirmMessage = (messageKey) =>
+    [
+      t(messageKey, { count: tasks.length }),
+      openTaskCount > 0 &&
+        t("project_jobs_confirm_open_tasks", {
+          open: openTaskCount,
+          total: tasks.length,
+        }),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
   const openSignOff = () => {
     if (!tasks.length) {
@@ -646,7 +678,6 @@ const ProjectJobDetail = ({ route, navigation }) => {
       latestSignOff?.customerName || project.contactName || ""
     );
     setSkipReason("");
-    setSignOffValidationMessage("");
     setSignOffVisible(true);
   };
 
@@ -738,6 +769,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
         engineerSignature: t("project_jobs_engineer_signature"),
         notSigned: t("project_jobs_pdf_not_signed"),
         date: t("project_jobs_pdf_date"),
+        statement: t("project_jobs_signoff_statement"),
       },
     });
 
@@ -816,6 +848,9 @@ const ProjectJobDetail = ({ route, navigation }) => {
         },
       });
 
+      setSignOffVisible(false);
+      loadProject({ isRefresh: true });
+
       if (failedTasks.length) {
         showToast(
           t("project_jobs_signoff_partial_failure", {
@@ -824,12 +859,25 @@ const ProjectJobDetail = ({ route, navigation }) => {
           }),
           "error"
         );
-      } else {
-        showToast(t("field_engineer_signoff_saved"));
+        return;
       }
 
-      setSignOffVisible(false);
-      loadProject({ isRefresh: true });
+      showToast(t("field_engineer_signoff_saved"));
+      setTimeout(
+        () =>
+          Alert.alert(
+            t("project_jobs_send_now_title"),
+            t("project_jobs_send_now_message"),
+            [
+              { text: t("project_jobs_not_now"), style: "cancel" },
+              {
+                text: t("project_jobs_send_now"),
+                onPress: () => openSendSheet({ preferCustomer: true }),
+              },
+            ]
+          ),
+        MODAL_SWITCH_DELAY_MS
+      );
     } catch (saveError) {
       console.error("Error saving project sign-off:", saveError);
       showToast(t("field_engineer_signoff_save_failed"), "error");
@@ -839,28 +887,15 @@ const ProjectJobDetail = ({ route, navigation }) => {
   };
 
   const saveSignatureSignOff = () => {
+    if (!canSaveSignOff) {
+      return;
+    }
+
     const customerName = customerSignOffName.trim();
-
-    if (!customerName) {
-      setSignOffValidationMessage(t("field_engineer_customer_name_required"));
-      return;
-    }
-
-    if (!hasSignatureInk(signaturePaths)) {
-      setSignOffValidationMessage(t("field_engineer_signature_required"));
-      return;
-    }
-
-    if (!hasSignatureInk(engineerSignaturePaths)) {
-      setSignOffValidationMessage(
-        t("project_jobs_engineer_signature_required")
-      );
-      return;
-    }
 
     Alert.alert(
       t("field_engineer_confirm_signoff_title"),
-      t("project_jobs_confirm_signoff_message", { count: tasks.length }),
+      buildConfirmMessage("project_jobs_confirm_signoff_message"),
       [
         { text: t("cancel"), style: "cancel" },
         {
@@ -883,25 +918,16 @@ const ProjectJobDetail = ({ route, navigation }) => {
   };
 
   const saveSkippedSignOff = () => {
+    if (!canSaveSignOff) {
+      return;
+    }
+
     const reason = skipReason.trim();
-
-    if (!reason) {
-      setSignOffValidationMessage(t("field_engineer_skip_reason_required"));
-      return;
-    }
-
-    if (!hasSignatureInk(engineerSignaturePaths)) {
-      setSignOffValidationMessage(
-        t("project_jobs_engineer_signature_required")
-      );
-      return;
-    }
-
     const customerName = customerSignOffName.trim();
 
     Alert.alert(
       t("field_engineer_confirm_skip_signoff_title"),
-      t("project_jobs_confirm_skip_message", { count: tasks.length }),
+      buildConfirmMessage("project_jobs_confirm_skip_message"),
       [
         { text: t("cancel"), style: "cancel" },
         {
@@ -1404,17 +1430,25 @@ const ProjectJobDetail = ({ route, navigation }) => {
                 contentContainerStyle={styles.sheetContent}
                 keyboardShouldPersistTaps="handled"
               >
-                <DetailRow
-                  label={t("project_jobs_project_id")}
-                  value={project.extId}
-                />
-                <DetailRow label={t("customer")} value={project.customer} />
-                <DetailRow
-                  label={t("project_jobs_tasks")}
-                  value={t("project_jobs_signoff_applies_to", {
-                    count: tasks.length,
-                  })}
-                />
+                {!!latestSignOff && (
+                  <View style={styles.replaceNotice}>
+                    <Ionicons
+                      name="information-circle-outline"
+                      size={18}
+                      color="#005eb8"
+                    />
+                    <Text style={styles.replaceNoticeText}>
+                      {latestSignOff.type === "skipped"
+                        ? t("project_jobs_signoff_replace_skipped", {
+                            date: formatDate(latestSignOff.timestamp, true),
+                          })
+                        : t("project_jobs_signoff_replace_signed", {
+                            name: latestSignOff.customerName,
+                            date: formatDate(latestSignOff.timestamp, true),
+                          })}
+                    </Text>
+                  </View>
+                )}
 
                 <View style={styles.modeRow}>
                   {["signature", "skip"].map((mode) => (
@@ -1424,10 +1458,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
                         styles.modeButton,
                         signOffMode === mode && styles.modeButtonActive,
                       ]}
-                      onPress={() => {
-                        setSignOffMode(mode);
-                        setSignOffValidationMessage("");
-                      }}
+                      onPress={() => setSignOffMode(mode)}
                       accessibilityRole="button"
                     >
                       <Text
@@ -1437,18 +1468,12 @@ const ProjectJobDetail = ({ route, navigation }) => {
                         ]}
                       >
                         {mode === "signature"
-                          ? t("field_engineer_signature")
+                          ? t("project_jobs_customer_signs")
                           : t("field_engineer_customer_not_available")}
                       </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
-
-                {!!signOffValidationMessage && (
-                  <Text style={styles.validationText}>
-                    {signOffValidationMessage}
-                  </Text>
-                )}
 
                 {signOffMode === "signature" ? (
                   <View>
@@ -1458,10 +1483,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
                     <TextInput
                       style={styles.input}
                       value={customerSignOffName}
-                      onChangeText={(value) => {
-                        setCustomerSignOffName(value);
-                        setSignOffValidationMessage("");
-                      }}
+                      onChangeText={setCustomerSignOffName}
                       placeholder={t(
                         "field_engineer_customer_name_placeholder"
                       )}
@@ -1469,6 +1491,9 @@ const ProjectJobDetail = ({ route, navigation }) => {
                     />
                     <Text style={styles.detailLabel}>
                       {t("field_engineer_customer_signature")}
+                    </Text>
+                    <Text style={styles.statementText}>
+                      {t("project_jobs_signoff_statement")}
                     </Text>
                     <SignatureField
                       title={t("project_jobs_customer_signature")}
@@ -1485,10 +1510,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
                     <TextInput
                       style={[styles.input, styles.multilineInput]}
                       value={skipReason}
-                      onChangeText={(value) => {
-                        setSkipReason(value);
-                        setSignOffValidationMessage("");
-                      }}
+                      onChangeText={setSkipReason}
                       placeholder={t("field_engineer_skip_reason_placeholder")}
                       placeholderTextColor="#8a94a6"
                       multiline={true}
@@ -1498,10 +1520,7 @@ const ProjectJobDetail = ({ route, navigation }) => {
                         <TouchableOpacity
                           key={reason}
                           style={styles.reasonChip}
-                          onPress={() => {
-                            setSkipReason(reason);
-                            setSignOffValidationMessage("");
-                          }}
+                          onPress={() => setSkipReason(reason)}
                           accessibilityRole="button"
                         >
                           <Text style={styles.reasonChipText}>{reason}</Text>
@@ -1526,22 +1545,30 @@ const ProjectJobDetail = ({ route, navigation }) => {
                   />
                 </View>
 
-                {savingSignOff && (
+                {savingSignOff ? (
                   <Text style={styles.mutedText}>
                     {t("project_jobs_signoff_saving")}
                   </Text>
+                ) : (
+                  !!signOffMissingItems.length && (
+                    <Text style={styles.missingText}>
+                      {t("project_jobs_signoff_still_needed", {
+                        items: signOffMissingItems.join(", "),
+                      })}
+                    </Text>
+                  )
                 )}
                 <TouchableOpacity
                   style={[
                     styles.primaryButton,
-                    savingSignOff && styles.actionButtonDisabled,
+                    !canSaveSignOff && styles.actionButtonDisabled,
                   ]}
                   onPress={
                     signOffMode === "signature"
                       ? saveSignatureSignOff
                       : saveSkippedSignOff
                   }
-                  disabled={savingSignOff}
+                  disabled={!canSaveSignOff}
                   accessibilityRole="button"
                 >
                   {savingSignOff ? (
@@ -2019,8 +2046,30 @@ const styles = StyleSheet.create({
   modeTextActive: {
     color: "#fff",
   },
-  validationText: {
-    color: "#b42318",
+  replaceNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    columnGap: 8,
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: "#eef5fc",
+  },
+  replaceNoticeText: {
+    flex: 1,
+    color: "#1f3b57",
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  statementText: {
+    color: "#374151",
+    fontSize: 14,
+    fontStyle: "italic",
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  missingText: {
+    color: "#b45309",
+    fontSize: 14,
     fontWeight: "600",
   },
   input: {

@@ -28,6 +28,7 @@ const SignaturePad = ({
   placeholder,
   clearLabel,
   height = SIGNATURE_PAD_HEIGHT,
+  showClear = true,
 }) => {
   const pathsRef = useRef(paths);
   pathsRef.current = paths;
@@ -105,16 +106,18 @@ const SignaturePad = ({
         </Svg>
         {!paths.length && <Text style={styles.placeholder}>{placeholder}</Text>}
       </View>
-      <TouchableOpacity
-        style={styles.clearButton}
-        onPress={() => {
-          pathsRef.current = [];
-          onChange([]);
-        }}
-        accessibilityRole="button"
-      >
-        <Text style={styles.clearText}>{clearLabel}</Text>
-      </TouchableOpacity>
+      {showClear && (
+        <TouchableOpacity
+          style={styles.clearButton}
+          onPress={() => {
+            pathsRef.current = [];
+            onChange([]);
+          }}
+          accessibilityRole="button"
+        >
+          <Text style={styles.clearText}>{clearLabel}</Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 };
@@ -127,6 +130,7 @@ SignaturePad.propTypes = {
   placeholder: PropTypes.string,
   clearLabel: PropTypes.string,
   height: PropTypes.number,
+  showClear: PropTypes.bool,
 };
 
 const styles = StyleSheet.create({

@@ -89,11 +89,18 @@ Tapping a project opens Project Detail. The header shows the customer, Project I
 
 Job Card and sign-off rules:
 
-- The original Job Card is `ProjectWBS-jobCardID`, printed from iBE Web (Job Traveller). Sign-off is blocked until it exists, and it must be viewed in this session before sign-off can be collected.
+- The original Job Card is `ProjectWBS-jobCardID`, printed from iBE Web (Job Traveller).
 - Project Task Detail shows a read-only Customer Sign-Off card: signed by whom and when, skipped with the reason, or not collected yet.
 - On iOS the Job Card opens in the app. On Android it opens through the share sheet.
-- The sign-off sheet takes the customer's name and signature (or a skip reason), and the engineer's signature, which is always required. The engineer's name comes from the logged-in user. Each signature is a "Tap to sign" box that opens a full-screen signing view (`src/components/SignatureField.js`), so scrolling the sheet cannot draw on a signature.
-- The added sign-off page carries only the Project ID, then the engineer and customer signature boxes, each with name and date. Signatures are drawn as vector paths, centred and scaled to the box.
+- Collect / Update Customer Sign-Off is greyed out, and shows the reason when tapped, if the project has no tasks, has no Job Card, or the Job Card has not been opened since the project screen was opened.
+- Every sign-off is new: signatures always start empty, and saving replaces the previous sign-off. When updating, the sheet shows "Last signed by <name> on <date>. Signing again replaces it." (or the skipped date). Old signatures are never reused.
+- The sheet has two modes, Customer Signs and Customer Not Available. Customer Signs needs the customer's name (filled from the last sign-off or the project contact) and signature; Customer Not Available needs a reason. The engineer's signature is always required, and the engineer's name comes from the logged-in user. Switching modes keeps what was entered.
+- The statement "I confirm the work described in the Job Card has been completed." is shown above the customer signature and printed above the customer box in the PDF.
+- Save stays disabled until everything needed is filled in, with a "Still needed: …" line listing what is missing.
+- Each signature is a "Tap to sign" box (`src/components/SignatureField.js`). Once signed it shows the signature with "Tap to change". Tapping opens a full-screen signing view with the current signature and Clear, Cancel and Done at the bottom. Done keeps what is on the pad (an empty pad removes the signature); Cancel leaves it unchanged. Scrolling the sheet cannot draw on a signature.
+- The confirm pop-up warns when tasks are not done ("2 of 5 tasks are not done. Sign off anyway?"). It warns but does not block.
+- After a successful save the app asks "Send the signed Job Card now?" and opens the Send sheet with the customer contact ticked (or Me when the customer has no email). It is not offered when some tasks failed to save.
+- The added sign-off page is titled "Job Information Card Sign-Off" and carries only the Project ID, then the engineer and customer signature boxes, each with name and date. Signatures are drawn as vector paths, centred and scaled to the box.
 - On save, the app builds a signed Job Card PDF on the device (`src/utils/JobCardPdfUtils.js`, pdf-lib). It is the original Job Card plus the sign-off page (or the skip reason in place of the customer signature). If the original is not a PDF, the signed file is the sign-off page alone.
 - The signed PDF is uploaded as `JobCard-Signed-<projectId>-<yyyyMMdd-HHmmss>.pdf` and added to `ProjectWBS-files`. The original stays as it is. The newest `JobCard-Signed-` file in the project's files is the signed copy.
 - The app shows one Job Card. It uses the signed copy only when it was created after the current original; the creation time is read from the attachment ids. If the Job Card was reprinted in web after the last sign-off, the row opens the new original with "Reprinted after the last sign-off. Collect sign-off again." If there is no original, a signed copy is ignored and sign-off stays blocked.

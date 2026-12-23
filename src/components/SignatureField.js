@@ -48,7 +48,7 @@ const SignatureField = ({ title, paths, onChange, labels }) => {
   const signed = hasSignatureInk(paths);
 
   const open = () => {
-    setDraftPaths([]);
+    setDraftPaths(paths);
     setVisible(true);
   };
 
@@ -69,23 +69,29 @@ const SignatureField = ({ title, paths, onChange, labels }) => {
         accessibilityLabel={title}
       >
         {signed ? (
-          <Svg
-            width="100%"
-            height={PREVIEW_HEIGHT}
-            viewBox={getInkViewBox(paths)}
-          >
-            {paths.map((path, index) => (
-              <Path
-                key={`preview-${index}`}
-                d={getSignaturePathData(path)}
-                fill="none"
-                stroke="#111827"
-                strokeWidth={3}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ))}
-          </Svg>
+          <>
+            <Svg
+              width="100%"
+              height={PREVIEW_HEIGHT}
+              viewBox={getInkViewBox(paths)}
+            >
+              {paths.map((path, index) => (
+                <Path
+                  key={`preview-${index}`}
+                  d={getSignaturePathData(path)}
+                  fill="none"
+                  stroke="#111827"
+                  strokeWidth={3}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ))}
+            </Svg>
+            <View style={styles.changeHint}>
+              <Ionicons name="create-outline" size={14} color="#005eb8" />
+              <Text style={styles.changeHintText}>{labels.tapToChange}</Text>
+            </View>
+          </>
         ) : (
           <View style={styles.placeholderContent}>
             <Ionicons name="create-outline" size={24} color="#005eb8" />
@@ -93,15 +99,6 @@ const SignatureField = ({ title, paths, onChange, labels }) => {
           </View>
         )}
       </TouchableOpacity>
-      {signed && (
-        <TouchableOpacity
-          style={styles.resignButton}
-          onPress={open}
-          accessibilityRole="button"
-        >
-          <Text style={styles.resignText}>{labels.signAgain}</Text>
-        </TouchableOpacity>
-      )}
 
       <Modal
         visible={visible}
@@ -113,29 +110,9 @@ const SignatureField = ({ title, paths, onChange, labels }) => {
           edges={["top", "right", "bottom", "left"]}
         >
           <View style={styles.modalHeader}>
-            <TouchableOpacity
-              onPress={() => setVisible(false)}
-              accessibilityRole="button"
-            >
-              <Text style={styles.cancelText}>{labels.cancel}</Text>
-            </TouchableOpacity>
             <Text style={styles.modalTitle} numberOfLines={1}>
               {title}
             </Text>
-            <TouchableOpacity
-              onPress={done}
-              disabled={!hasSignatureInk(draftPaths)}
-              accessibilityRole="button"
-            >
-              <Text
-                style={[
-                  styles.doneText,
-                  !hasSignatureInk(draftPaths) && styles.doneTextDisabled,
-                ]}
-              >
-                {labels.done}
-              </Text>
-            </TouchableOpacity>
           </View>
           <View style={styles.modalBody}>
             <SignaturePad
@@ -145,8 +122,38 @@ const SignatureField = ({ title, paths, onChange, labels }) => {
               onWidthChange={setPadWidth}
               height={padHeight}
               placeholder={labels.signHere}
-              clearLabel={labels.clear}
+              showClear={false}
             />
+          </View>
+          <View style={styles.footer}>
+            <TouchableOpacity
+              style={[
+                styles.footerButton,
+                styles.clearButton,
+                !draftPaths.length && styles.buttonDisabled,
+              ]}
+              onPress={() => setDraftPaths([])}
+              disabled={!draftPaths.length}
+              accessibilityRole="button"
+            >
+              <Ionicons name="refresh-outline" size={18} color="#b42318" />
+              <Text style={styles.clearText}>{labels.clear}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.footerButton, styles.cancelButton]}
+              onPress={() => setVisible(false)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.cancelText}>{labels.cancel}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.footerButton, styles.doneButton]}
+              onPress={done}
+              accessibilityRole="button"
+            >
+              <Ionicons name="checkmark" size={20} color="#fff" />
+              <Text style={styles.doneText}>{labels.done}</Text>
+            </TouchableOpacity>
           </View>
         </SafeAreaView>
       </Modal>
@@ -160,7 +167,7 @@ SignatureField.propTypes = {
   onChange: PropTypes.func.isRequired,
   labels: PropTypes.shape({
     tapToSign: PropTypes.string,
-    signAgain: PropTypes.string,
+    tapToChange: PropTypes.string,
     signHere: PropTypes.string,
     clear: PropTypes.string,
     cancel: PropTypes.string,
@@ -194,12 +201,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
-  resignButton: {
-    alignSelf: "flex-end",
-    paddingVertical: 8,
+  changeHint: {
+    position: "absolute",
+    right: 8,
+    bottom: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 4,
   },
-  resignText: {
+  changeHintText: {
     color: "#005eb8",
+    fontSize: 13,
     fontWeight: "600",
   },
   modalContainer: {
@@ -207,39 +219,72 @@ const styles = StyleSheet.create({
     backgroundColor: "#f6f8fb",
   },
   modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingVertical: 16,
     backgroundColor: "#fff",
     borderBottomWidth: 0.5,
     borderBottomColor: "#d7dee8",
   },
   modalTitle: {
-    flex: 1,
     textAlign: "center",
     color: "#111827",
-    fontSize: 17,
-    fontWeight: "bold",
-  },
-  cancelText: {
-    color: "#6b7280",
-    fontSize: 16,
-  },
-  doneText: {
-    color: "#005eb8",
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  doneTextDisabled: {
-    color: "#9ca3af",
+    fontSize: 18,
+    fontWeight: "700",
   },
   modalBody: {
     flex: 1,
     justifyContent: "center",
     padding: 16,
+  },
+  clearButton: {
+    borderWidth: 1.5,
+    borderColor: "#f3b8b2",
+    backgroundColor: "#fff",
+  },
+  clearText: {
+    color: "#b42318",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  buttonDisabled: {
+    opacity: 0.45,
+  },
+  footer: {
+    flexDirection: "row",
+    columnGap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    backgroundColor: "#fff",
+    borderTopWidth: 0.5,
+    borderTopColor: "#d7dee8",
+  },
+  footerButton: {
+    flex: 1,
+    minHeight: 50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    columnGap: 6,
+    borderRadius: 10,
+  },
+  cancelButton: {
+    borderWidth: 1.5,
+    borderColor: "#005eb8",
+    backgroundColor: "#fff",
+  },
+  cancelText: {
+    color: "#005eb8",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  doneButton: {
+    backgroundColor: "#005eb8",
+  },
+  doneText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "700",
   },
 });
 
