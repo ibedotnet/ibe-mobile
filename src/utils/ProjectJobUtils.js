@@ -913,6 +913,7 @@ const fetchJobCardRecipients = async () => {
     console.error("Error loading own email:", error);
   }
 
+  let manager = { key: "manager", name: "", email: "", missing: "manager" };
   try {
     if (APP.LOGIN_USER_EMPLOYEE_ID) {
       const [employee] = await queryRecords({
@@ -932,20 +933,22 @@ const fetchJobCardRecipients = async () => {
           ],
         },
       });
-      const managerEmail =
-        employee?.["Resource-manager:Person-preferredEmail"] || "";
-      if (managerEmail) {
-        recipients.push({
+      if (employee?.["Resource-manager"]) {
+        const managerEmail =
+          employee["Resource-manager:Person-preferredEmail"] || "";
+        manager = {
           key: "manager",
           name: employee["Resource-manager:Person-name-knownAs"] || "",
           email: managerEmail,
-        });
+          missing: managerEmail ? "" : "email",
+        };
       }
     }
   } catch (error) {
     console.error("Error loading manager email:", error);
   }
 
+  recipients.push(manager);
   return recipients;
 };
 

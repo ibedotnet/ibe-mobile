@@ -209,6 +209,8 @@ const ProjectJobDetail = ({ route, navigation }) => {
   const [selectedRecipientKeys, setSelectedRecipientKeys] = useState([]);
   const [otherEmail, setOtherEmail] = useState("");
   const [loadingRecipients, setLoadingRecipients] = useState(false);
+  const [managerUnavailable, setManagerUnavailable] = useState("");
+  const [managerName, setManagerName] = useState("");
   const [sendingJobCard, setSendingJobCard] = useState(false);
   const [jobCardViewed, setJobCardViewed] = useState(false);
   const [jobCardVisible, setJobCardVisible] = useState(false);
@@ -493,6 +495,16 @@ const ProjectJobDetail = ({ route, navigation }) => {
         }
       );
       const contactEmail = getEmailAddress(project.contactEmail);
+      const managerEntry = recipients.find(
+        (recipient) => recipient.key === "manager"
+      );
+      setManagerUnavailable(
+        !managerEntry
+          ? "manager"
+          : managerEntry.missing ||
+              (getEmailAddress(managerEntry.email) ? "" : "email")
+      );
+      setManagerName(managerEntry?.name || "");
       const allRecipients = [
         ...recipients
           .filter((recipient) => getEmailAddress(recipient.email))
@@ -1666,6 +1678,25 @@ const ProjectJobDetail = ({ route, navigation }) => {
                     );
                   })
                 )}
+                {!loadingRecipients && !!managerUnavailable && (
+                  <View
+                    style={[styles.recipientRow, styles.recipientRowDisabled]}
+                  >
+                    <Ionicons name="square-outline" size={22} color="#9ca3af" />
+                    <View style={styles.detailTextContainer}>
+                      <Text style={styles.reviewItemTitle}>
+                        {t("project_jobs_send_my_manager")}
+                      </Text>
+                      <Text style={styles.mutedText}>
+                        {managerUnavailable === "email"
+                          ? t("project_jobs_send_manager_no_email", {
+                              name: managerName,
+                            })
+                          : t("project_jobs_send_manager_missing")}
+                      </Text>
+                    </View>
+                  </View>
+                )}
                 <Text style={styles.detailLabel}>
                   {t("project_jobs_send_other_email")}
                 </Text>
@@ -2144,6 +2175,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#eef2f7",
+  },
+  recipientRowDisabled: {
+    opacity: 0.7,
   },
   reasonChips: {
     flexDirection: "row",
