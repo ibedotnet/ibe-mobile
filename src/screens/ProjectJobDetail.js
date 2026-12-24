@@ -1067,16 +1067,6 @@ const ProjectJobDetail = ({ route, navigation }) => {
           })
         }
       >
-        <Ionicons
-          name={task.done ? "checkmark-circle" : "ellipse-outline"}
-          size={22}
-          color={task.done ? "#17633a" : "#9ca3af"}
-          accessibilityLabel={
-            task.done
-              ? t("project_jobs_task_done")
-              : t("project_jobs_task_open")
-          }
-        />
         <View style={styles.taskTextContainer}>
           <Text style={styles.taskService} numberOfLines={2}>
             {task.service || task.title}
@@ -1088,7 +1078,29 @@ const ProjectJobDetail = ({ route, navigation }) => {
           )}
           {!!quantities && <Text style={styles.taskMeta}>{quantities}</Text>}
         </View>
-        <Ionicons name="chevron-forward" size={20} color="#9ca3af" />
+        <View
+          style={[
+            styles.taskStatusPill,
+            task.done ? styles.taskStatusDone : styles.taskStatusOpen,
+          ]}
+        >
+          <Text
+            style={[
+              styles.taskStatusText,
+              task.done ? styles.taskStatusDoneText : styles.taskStatusOpenText,
+            ]}
+          >
+            {task.done
+              ? t("project_jobs_task_done")
+              : t("project_jobs_task_open")}
+          </Text>
+        </View>
+        <Ionicons
+          name="chevron-forward"
+          size={20}
+          color="#9ca3af"
+          style={styles.taskChevron}
+        />
       </TouchableOpacity>
     );
   };
@@ -1905,6 +1917,32 @@ const styles = StyleSheet.create({
   },
   taskTextContainer: {
     flex: 1,
+  },
+  taskStatusPill: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    marginTop: 1,
+  },
+  taskStatusDone: {
+    backgroundColor: "#e6f4ea",
+  },
+  taskStatusOpen: {
+    backgroundColor: "#f1f3f5",
+  },
+  taskStatusText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  taskStatusDoneText: {
+    color: "#17633a",
+  },
+  taskStatusOpenText: {
+    color: "#4b5563",
+  },
+  taskChevron: {
+    marginTop: 1,
   },
   taskService: {
     color: "#111827",

@@ -94,7 +94,22 @@ const PROJECT_TASK_DETAIL_FIELDS = [
   "Task-allResources",
   "Task-resources",
   "Task-type:TaskType-timeConfAllowed",
+  "Task-type:TaskType-quantityAllowed",
+  "Task-type:TaskType-actualQtyUpdate",
 ];
+
+const ACTUAL_QTY_FROM_PERCENT = "2";
+const ACTUAL_QTY_FROM_COMPLETE = "4";
+
+const getActualQuantityLock = (actualQtyUpdate, done) => {
+  if (actualQtyUpdate === ACTUAL_QTY_FROM_PERCENT) {
+    return "percent";
+  }
+  if (actualQtyUpdate === ACTUAL_QTY_FROM_COMPLETE && done) {
+    return "complete";
+  }
+  return "";
+};
 
 const TIME_CONFIRMATION_FETCH_LIMIT = 100;
 const MAX_TIME_ENTRY_HOURS = 24;
@@ -212,6 +227,14 @@ const msToHours = (value) => {
 const getBusText = (value) => {
   if (typeof value === "string") {
     return stripHtml(value);
+  }
+  if (Array.isArray(value)) {
+    const texts = value.filter((entry) => entry && entry.text);
+    const inLanguage = texts.filter(
+      (entry) => entry.language === APP.LOGIN_USER_LANGUAGE
+    );
+    const match = (inLanguage.length ? inLanguage : texts)[0];
+    return match ? stripHtml(match.text) : "";
   }
   if (value && typeof value === "object") {
     return stripHtml(value.text || "");
@@ -499,9 +522,26 @@ const getProjectTaskDetail = (record = {}) => {
     record["Task-resources"]
   );
   const personId = APP.LOGIN_USER_PERSON_ID;
+  const taskBillable = record["Task-billable"] === true;
+  const allResources = record["Task-allResources"] === true;
+  const isResource = !!personId && resourcePersonIds.includes(personId);
+  const myResourceBillable = (
+    Array.isArray(record["Task-resources"]) ? record["Task-resources"] : []
+  ).some(
+    (resource) =>
+      resource &&
+      resource.personID === personId &&
+      Number(resource.intStatus || 0) !== DELETED_INT_STATUS &&
+      resource.billable === true
+  );
+  const timeBillableAllowed =
+    taskBillable && (myResourceBillable || allResources);
 
   return {
     ...task,
+    timeBillableAllowed,
+    timeBillableDefault:
+      timeBillableAllowed && (isResource ? myResourceBillable : taskBillable),
     remark: stripHtml(getFirstText(record, ["Task-remark:text"])),
     projectExtId: getFirstText(record, ["Task-projectWbsID:ProjectWBS-extID"]),
     plannedQuantityValue: getQuantityValue(
@@ -519,10 +559,15 @@ const getProjectTaskDetail = (record = {}) => {
     ]),
     plannedEffortHours: msToHours(record["Task-plannedEffort"]),
     actualEffortHours: msToHours(record["Task-actualEffort"]),
-    billable: record["Task-billable"] === true,
-    allResources: record["Task-allResources"] === true,
-    isResource: !!personId && resourcePersonIds.includes(personId),
+    billable: taskBillable,
+    allResources,
+    isResource,
     timeConfAllowed: record["Task-type:TaskType-timeConfAllowed"] !== false,
+    quantityAllowed: record["Task-type:TaskType-quantityAllowed"] !== false,
+    actualQuantityLock: getActualQuantityLock(
+      String(record["Task-type:TaskType-actualQtyUpdate"] ?? ""),
+      task.done
+    ),
   };
 };
 
@@ -675,7 +720,7 @@ const fetchProjectTaskTimeEntries = async (taskId = "") => {
               start: item.start || "",
               hours: msToHours(item.actualTime),
               remark: getBusText(item.remark),
-              billable: Number(item.billableTime || 0) > 0,
+              billable: timeTask.billable === true,
             });
           });
       });
@@ -692,6 +737,7 @@ const saveProjectTaskTimeEntry = async ({
   date,
   hours,
   remark = "",
+  billable = false,
 }) => {
   const employeeId = APP.LOGIN_USER_EMPLOYEE_ID;
   const hoursNumber = Number(hours);
@@ -725,7 +771,7 @@ const saveProjectTaskTimeEntry = async ({
             actualTime: Math.round(hoursNumber * MS_PER_HOUR),
             taskID: task.id,
             itemRemark: remark.trim(),
-            billable: !!task.billable,
+            billable: !!task.timeBillableAllowed && !!billable,
             clientSequence: Math.floor(100000 + Math.random() * 900000),
           },
         ],

@@ -99,6 +99,7 @@ const ProjectTaskDetail = ({ navigation, route }) => {
   const [entryDate, setEntryDate] = useState(new Date());
   const [entryHours, setEntryHours] = useState("");
   const [entryRemark, setEntryRemark] = useState("");
+  const [entryBillable, setEntryBillable] = useState(false);
   const [savingTime, setSavingTime] = useState(false);
   const [descriptionVisible, setDescriptionVisible] = useState(false);
   const [signOff, setSignOff] = useState(null);
@@ -137,6 +138,7 @@ const ProjectTaskDetail = ({ navigation, route }) => {
         setTask(detail);
         setSignOff(signOffs[taskId] || null);
         setActualQuantityInput(formatNumber(detail.actualQuantityValue));
+        setEntryBillable(detail.timeBillableDefault);
         setTimeEntries(entries);
       } catch (loadError) {
         console.error("Error loading project task detail:", loadError);
@@ -265,6 +267,7 @@ const ProjectTaskDetail = ({ navigation, route }) => {
         date: entryDate,
         hours,
         remark: entryRemark,
+        billable: entryBillable,
       });
       showToast(t("project_jobs_time_saved"));
       setEntryHours("");
@@ -423,41 +426,60 @@ const ProjectTaskDetail = ({ navigation, route }) => {
                   )}
                 </TouchableOpacity>
 
-                <View style={styles.inputGroup}>
-                  <Text style={styles.readOnlyLabel}>
-                    {t("project_jobs_actual_qty")}
-                    {unitName ? ` (${unitName})` : ""}
-                  </Text>
-                  <View style={styles.inlineInputRow}>
-                    <TextInput
-                      style={[styles.textInput, styles.inlineInput]}
-                      value={actualQuantityInput}
-                      onChangeText={setActualQuantityInput}
-                      keyboardType="decimal-pad"
-                      editable={!savingQuantity}
-                      placeholder="0"
-                      placeholderTextColor="#9ca3af"
-                    />
-                    <TouchableOpacity
-                      style={[
-                        styles.primaryButton,
-                        (!actualQuantityChanged || savingQuantity) &&
-                          styles.buttonDisabled,
-                      ]}
-                      onPress={saveActualQuantity}
-                      disabled={!actualQuantityChanged || savingQuantity}
-                      accessibilityRole="button"
-                    >
-                      {savingQuantity ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                      ) : (
-                        <Text style={styles.primaryButtonText}>
-                          {t("save")}
-                        </Text>
-                      )}
-                    </TouchableOpacity>
+                {task.quantityAllowed && !!task.actualQuantityLock && (
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.readOnlyLabel}>
+                      {t("project_jobs_actual_qty")}
+                      {unitName ? ` (${unitName})` : ""}
+                    </Text>
+                    <Text style={styles.readOnlyValue}>
+                      {task.actualQuantityValue ?? 0}
+                    </Text>
+                    <Text style={styles.hintText}>
+                      {task.actualQuantityLock === "percent"
+                        ? t("project_jobs_actual_qty_from_percent")
+                        : t("project_jobs_actual_qty_from_complete")}
+                    </Text>
                   </View>
-                </View>
+                )}
+
+                {task.quantityAllowed && !task.actualQuantityLock && (
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.readOnlyLabel}>
+                      {t("project_jobs_actual_qty")}
+                      {unitName ? ` (${unitName})` : ""}
+                    </Text>
+                    <View style={styles.inlineInputRow}>
+                      <TextInput
+                        style={[styles.textInput, styles.inlineInput]}
+                        value={actualQuantityInput}
+                        onChangeText={setActualQuantityInput}
+                        keyboardType="decimal-pad"
+                        editable={!savingQuantity}
+                        placeholder="0"
+                        placeholderTextColor="#9ca3af"
+                      />
+                      <TouchableOpacity
+                        style={[
+                          styles.primaryButton,
+                          (!actualQuantityChanged || savingQuantity) &&
+                            styles.buttonDisabled,
+                        ]}
+                        onPress={saveActualQuantity}
+                        disabled={!actualQuantityChanged || savingQuantity}
+                        accessibilityRole="button"
+                      >
+                        {savingQuantity ? (
+                          <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                          <Text style={styles.primaryButtonText}>
+                            {t("save")}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
               </View>
 
               <View style={styles.sectionCard}>
@@ -555,9 +577,45 @@ const ProjectTaskDetail = ({ navigation, route }) => {
                         multiline
                       />
                     </View>
+                    <TouchableOpacity
+                      style={styles.billableRow}
+                      onPress={() => setEntryBillable((value) => !value)}
+                      disabled={savingTime || !task.timeBillableAllowed}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{
+                        checked: entryBillable,
+                        disabled: !task.timeBillableAllowed,
+                      }}
+                    >
+                      <Checkbox
+                        value={entryBillable}
+                        onValueChange={setEntryBillable}
+                        disabled={savingTime || !task.timeBillableAllowed}
+                        color={entryBillable ? "#005eb8" : undefined}
+                      />
+                      <Text
+                        style={[
+                          styles.billableLabel,
+                          !task.timeBillableAllowed &&
+                            styles.billableLabelLocked,
+                        ]}
+                      >
+                        {t("project_jobs_time_billable")}
+                      </Text>
+                    </TouchableOpacity>
+                    {!task.timeBillableAllowed && (
+                      <Text style={styles.hintText}>
+                        {t("project_jobs_time_billable_locked")}
+                      </Text>
+                    )}
                     <Text style={styles.hintText}>
                       {t("project_jobs_time_replace_hint")}
                     </Text>
+                    {task.done && (
+                      <Text style={styles.warningHintText}>
+                        {t("project_jobs_time_task_done_hint")}
+                      </Text>
+                    )}
                     <TouchableOpacity
                       style={[
                         styles.primaryButton,
@@ -598,6 +656,18 @@ const ProjectTaskDetail = ({ navigation, route }) => {
                             {entry.remark}
                           </Text>
                         )}
+                        <Text
+                          style={[
+                            styles.billableText,
+                            entry.billable
+                              ? styles.billableYes
+                              : styles.billableNo,
+                          ]}
+                        >
+                          {entry.billable
+                            ? t("project_jobs_time_billable")
+                            : t("project_jobs_time_non_billable")}
+                        </Text>
                       </View>
                       <Text style={styles.timeEntryHours}>
                         {t("project_jobs_hours_value", { hours: entry.hours })}
@@ -776,7 +846,7 @@ const styles = StyleSheet.create({
   },
   textInput: {
     borderWidth: 1,
-    borderColor: "#d1d5db",
+    borderColor: "black",
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -823,6 +893,35 @@ const styles = StyleSheet.create({
     color: "#6b7280",
     fontSize: 12,
   },
+  billableRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 10,
+    paddingVertical: 4,
+  },
+  billableLabel: {
+    color: "#111827",
+    fontSize: 15,
+  },
+  billableLabelLocked: {
+    color: "#9ca3af",
+  },
+  billableText: {
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  billableYes: {
+    color: "#17633a",
+  },
+  billableNo: {
+    color: "#6b7280",
+  },
+  warningHintText: {
+    color: "#b45309",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   noticeBox: {
     flexDirection: "row",
     columnGap: 8,
@@ -839,7 +938,8 @@ const styles = StyleSheet.create({
   },
   timeEntryRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
+    columnGap: 6,
     paddingVertical: 8,
     borderTopWidth: 0.5,
     borderTopColor: "#e5e7eb",
@@ -859,6 +959,8 @@ const styles = StyleSheet.create({
   timeEntryHours: {
     color: "#111827",
     fontWeight: "bold",
+    minWidth: 32,
+    textAlign: "right",
   },
   modalOverlay: {
     flex: 1,
