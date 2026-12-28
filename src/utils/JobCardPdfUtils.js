@@ -8,6 +8,12 @@ const MAX_SIGNATURE_ZOOM = 1.6;
 const TEXT_COLOR = rgb(0.07, 0.09, 0.15);
 const MUTED_COLOR = rgb(0.42, 0.45, 0.5);
 const BORDER_COLOR = rgb(0.8, 0.84, 0.88);
+const DISCLAIMER_FILL = rgb(0.95, 0.96, 0.96);
+const DISCLAIMER_BORDER = rgb(0.9, 0.91, 0.92);
+const JOB_CARD_PX_TO_PT = 0.868;
+const TITLE_SIZE = 18 * JOB_CARD_PX_TO_PT;
+const BODY_SIZE = 11 * JOB_CARD_PX_TO_PT;
+const SMALL_SIZE = 10 * JOB_CARD_PX_TO_PT;
 
 const toPdfText = (value) =>
   String(value ?? "")
@@ -72,7 +78,7 @@ const buildSignedJobCardPdf = async ({
 
   const drawLine = (
     text,
-    { size = 10, bold = false, color = TEXT_COLOR, x = MARGIN } = {}
+    { size = BODY_SIZE, bold = false, color = TEXT_COLOR, x = MARGIN } = {}
   ) => {
     page.drawText(toPdfText(text), {
       x,
@@ -83,7 +89,7 @@ const buildSignedJobCardPdf = async ({
     });
   };
 
-  drawLine(title, { size: 18, bold: true });
+  drawLine(title, { size: TITLE_SIZE, bold: true });
   y -= 12;
   page.drawLine({
     start: { x: MARGIN, y },
@@ -97,8 +103,8 @@ const buildSignedJobCardPdf = async ({
 
   visibleDetails.forEach(({ label, value }) => {
     const labelText = `${toPdfText(label)}: `;
-    const labelWidth = boldFont.widthOfTextAtSize(labelText, 10);
-    const lines = wrapText(value, font, 10, contentWidth - labelWidth);
+    const labelWidth = boldFont.widthOfTextAtSize(labelText, BODY_SIZE);
+    const lines = wrapText(value, font, BODY_SIZE, contentWidth - labelWidth);
     drawLine(labelText, { bold: true });
     lines.forEach((line, index) => {
       drawLine(line, { x: MARGIN + labelWidth });
@@ -109,6 +115,17 @@ const buildSignedJobCardPdf = async ({
     y -= 16;
   });
 
+  if (labels.statement) {
+    y -= 4;
+    wrapText(labels.statement, font, SMALL_SIZE, contentWidth).forEach(
+      (line) => {
+        drawLine(line, { size: SMALL_SIZE });
+        y -= 14;
+      }
+    );
+    y -= 2;
+  }
+
   const drawSignatureBlock = ({
     heading,
     name,
@@ -116,20 +133,10 @@ const buildSignedJobCardPdf = async ({
     padWidth,
     padHeight,
     note,
-    statement,
   }) => {
     y -= 14;
-    drawLine(heading, { size: 12, bold: true });
+    drawLine(heading, { bold: true });
     y -= 8;
-
-    if (statement) {
-      y -= 8;
-      wrapText(statement, font, 10, contentWidth).forEach((line) => {
-        drawLine(line, { color: MUTED_COLOR });
-        y -= 14;
-      });
-      y += 4;
-    }
 
     const boxTop = y;
     page.drawRectangle({
@@ -174,13 +181,13 @@ const buildSignedJobCardPdf = async ({
         borderWidth: 2 / scale,
       });
     } else if (note) {
-      const noteLines = wrapText(note, font, 10, contentWidth - 24);
+      const noteLines = wrapText(note, font, BODY_SIZE, contentWidth - 24);
       let noteY = boxTop - 24;
       noteLines.forEach((line) => {
         page.drawText(line, {
           x: MARGIN + 12,
           y: noteY,
-          size: 10,
+          size: BODY_SIZE,
           font,
           color: MUTED_COLOR,
         });
@@ -189,11 +196,15 @@ const buildSignedJobCardPdf = async ({
     }
 
     y = boxTop - SIGNATURE_BOX_HEIGHT - 16;
+    if (note && !strokes.length) {
+      y += 2;
+      return;
+    }
     drawLine(`${labels.name}: ${name || ""}`);
     if (signedOn) {
       const dateText = toPdfText(`${labels.date}: ${signedOn}`);
       drawLine(dateText, {
-        x: width - MARGIN - font.widthOfTextAtSize(dateText, 10),
+        x: width - MARGIN - font.widthOfTextAtSize(dateText, BODY_SIZE),
       });
     }
     y -= 18;
@@ -219,7 +230,59 @@ const buildSignedJobCardPdf = async ({
       note: customer.skipReason
         ? `${labels.notSigned}: ${customer.skipReason}`
         : "",
-      statement: customer.skipReason ? "" : labels.statement,
+    });
+  }
+
+  const disclaimerText = customer?.skipReason
+    ? labels.disclaimerEngineerOnly
+    : labels.disclaimer;
+
+  if (disclaimerText) {
+    const textX = MARGIN + 30;
+    const disclaimerLines = wrapText(
+      disclaimerText,
+      font,
+      SMALL_SIZE,
+      width - MARGIN - 12 - textX
+    );
+    const boxHeight = 12 + 12 + 6 + disclaimerLines.length * 12 + 4;
+    const boxTop = y + 4;
+    page.drawRectangle({
+      x: MARGIN,
+      y: boxTop - boxHeight,
+      width: contentWidth,
+      height: boxHeight,
+      color: DISCLAIMER_FILL,
+      borderColor: DISCLAIMER_BORDER,
+      borderWidth: 0.75,
+    });
+    y = boxTop - 20;
+    const iconX = MARGIN + 18;
+    const iconY = y + 3.5;
+    page.drawCircle({
+      x: iconX,
+      y: iconY,
+      size: 6,
+      borderColor: MUTED_COLOR,
+      borderWidth: 1,
+    });
+    page.drawLine({
+      start: { x: iconX, y: iconY - 3 },
+      end: { x: iconX, y: iconY + 0.8 },
+      thickness: 1.2,
+      color: MUTED_COLOR,
+    });
+    page.drawCircle({
+      x: iconX,
+      y: iconY + 2.8,
+      size: 0.75,
+      color: MUTED_COLOR,
+    });
+    drawLine(labels.disclaimerTitle, { bold: true, x: textX });
+    y -= 15;
+    disclaimerLines.forEach((line) => {
+      drawLine(line, { size: SMALL_SIZE, x: textX });
+      y -= 12;
     });
   }
 
