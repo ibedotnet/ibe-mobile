@@ -6,24 +6,18 @@ import {
   Modal,
   Platform,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
 
 import { format, isValid } from "date-fns";
 
-import {
-  APP,
-  BUSOBJCAT,
-  BUSOBJCATMAP,
-  DOUBLE_CLICK_DELTA,
-  PAGE_SIZE,
-} from "../constants";
+import { APP, BUSOBJCAT, BUSOBJCATMAP, PAGE_SIZE } from "../constants";
 
 import { fetchBusObjCatData, loadMoreData } from "../utils/APIUtils";
 import { convertToFilterScreenFormat, filtersMap } from "../utils/FilterUtils";
@@ -38,6 +32,7 @@ import { screenDimension } from "../utils/ScreenUtils";
 import CustomButton from "../components/CustomButton";
 import CustomDateTimePicker from "../components/CustomDateTimePicker";
 import Loader from "../components/Loader";
+import ScreenHeader from "../components/ScreenHeader";
 
 import { useTimesheetForceRefresh } from "../../context/ForceRefreshContext";
 import Sort from "../components/filters/Sort";
@@ -60,6 +55,7 @@ const Timesheet = ({ route, navigation }) => {
   const { forceRefresh, updateForceRefresh } = useTimesheetForceRefresh();
 
   const navigationTimeoutRef = useRef(null); // Ref to store the timeout ID
+  const hasUserScrolledRef = useRef(false);
 
   // State variables
   const [refreshing, setRefreshing] = useState(false); // Pull-to-refresh
@@ -76,7 +72,6 @@ const Timesheet = ({ route, navigation }) => {
   const [sortConditions, setSortConditions] = useState([]);
   const [appliedFilters, setAppliedFilters] = useState({});
   const [appliedFiltersCount, setAppliedFiltersCount] = useState(0);
-  const [lastPress, setLastPress] = useState(0);
   const [isSortModalVisible, setIsSortModalVisible] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
   const [isModalVisibleInCreate, setModalVisibleInCreate] = useState(false);
@@ -332,6 +327,10 @@ const Timesheet = ({ route, navigation }) => {
    * @returns {void}
    */
   const handleLoadMoreData = useCallback(() => {
+    if (!hasUserScrolledRef.current || refreshing) {
+      return;
+    }
+
     // Check if the current data already contains all the items for the current page
     if (timesheets.length < page * limit) {
       showToast(t("no_more_data"), "warning");
@@ -520,7 +519,12 @@ const Timesheet = ({ route, navigation }) => {
   ]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.screen}>
+      <ScreenHeader left={headerLeft()} right={headerRight()} />
+      <SafeAreaView
+        style={styles.container}
+        edges={["right", "bottom", "left"]}
+      >
       {
         // Hack/Workaround for iOS: Display the loader manually when refreshing
         // state is true because onRefresh loader doesn't trigger correctly on
@@ -530,6 +534,7 @@ const Timesheet = ({ route, navigation }) => {
       <FlatList
         data={timesheets}
         keyExtractor={(item) => item["TimeConfirmation-id"]}
+        contentContainerStyle={styles.listContainer}
         renderItem={({ item, index }) => {
           try {
             // Extracting and formatting data for each timesheet item
@@ -588,20 +593,10 @@ const Timesheet = ({ route, navigation }) => {
             };
 
             const handlePress = () => {
-              const currentTime = new Date().getTime();
-              const delta = currentTime - lastPress;
-
-              if (delta < DOUBLE_CLICK_DELTA) {
-                // Double click threshold
-                // Double click detected, navigate to add timesheet screen
-                navigation.navigate("TimesheetDetail", {
-                  timesheetId,
-                  statusTemplateExtId,
-                });
-              }
-
-              // Update last press timestamp and timesheet ID pressed
-              setLastPress(currentTime);
+              navigation.navigate("TimesheetDetail", {
+                timesheetId,
+                statusTemplateExtId,
+              });
             };
 
             return (
@@ -733,6 +728,9 @@ const Timesheet = ({ route, navigation }) => {
             );
           }
         }}
+        onScrollBeginDrag={() => {
+          hasUserScrolledRef.current = true;
+        }}
         onEndReached={handleLoadMoreData}
         onEndReachedThreshold={1}
         ListFooterComponent={() => {
@@ -757,7 +755,10 @@ const Timesheet = ({ route, navigation }) => {
         visible={isModalVisibleInCreate}
         onRequestClose={handleCloseModalInCreate}
       >
-        <View style={styles.modalOverlay}>
+        <SafeAreaView
+          style={styles.modalOverlay}
+          edges={["top", "right", "bottom", "left"]}
+        >
           <View style={styles.modalContent}>
             <Text style={styles.instructionTextInCreate}>
               {t("please_select_timesheet_create_date")}
@@ -792,7 +793,7 @@ const Timesheet = ({ route, navigation }) => {
               <Button title={t("cancel")} onPress={handleCloseModalInCreate} />
             </View>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
       {isSortModalVisible && (
         <Sort
@@ -809,13 +810,20 @@ const Timesheet = ({ route, navigation }) => {
           previousSortRows={sortConditions}
         />
       )}
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   container: {
     flex: 1,
+  },
+  listContainer: {
+    paddingBottom: 24,
   },
   row: {
     flexDirection: "row",
@@ -825,6 +833,7 @@ const styles = StyleSheet.create({
   },
   firstColumn: {
     flex: 2,
+    paddingRight: 4,
   },
   firstColumnText: {
     color: "#2f4F4f",
@@ -838,7 +847,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   secondColumnSecondRowText: {
-    paddingRight: 8,
+    paddingRight: 4,
   },
   thirdColumn: {
     flex: 1,
@@ -866,7 +875,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    columnGap: 18,
+    columnGap: 6,
   },
   headerIconsContainer: {
     position: "relative",

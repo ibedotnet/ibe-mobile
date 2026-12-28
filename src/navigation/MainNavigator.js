@@ -9,6 +9,20 @@ import Login from "../screens/Login";
 import Timesheet from "../screens/Timesheet";
 import AbsenceDetail from "../screens/AbsenceDetail";
 import TimesheetDetail from "../screens/TimesheetDetail";
+import ExpenseDetail from "../screens/ExpenseDetail";
+import FieldEngineer from "../screens/FieldEngineer";
+import FieldEngineerChecklistTemplateEdit from "../screens/FieldEngineerChecklistTemplateEdit";
+import FieldEngineerChecklistTemplateList from "../screens/FieldEngineerChecklistTemplateList";
+import FieldEngineerConfiguration from "../screens/FieldEngineerConfiguration";
+import FieldEngineerDashboard from "../screens/FieldEngineerDashboard";
+import FieldEngineerPolicyEdit from "../screens/FieldEngineerPolicyEdit";
+import FieldEngineerPolicyList from "../screens/FieldEngineerPolicyList";
+import FieldEngineerReviewTemplateEdit from "../screens/FieldEngineerReviewTemplateEdit";
+import FieldEngineerReviewTemplateList from "../screens/FieldEngineerReviewTemplateList";
+import FieldEngineerTaskDetail from "../screens/FieldEngineerTaskDetail";
+import ProjectJobs from "../screens/ProjectJobs";
+import ProjectJobDetail from "../screens/ProjectJobDetail";
+import ProjectTaskDetail from "../screens/ProjectTaskDetail";
 import User from "../screens/User";
 import Approval from "../screens/Approval";
 import Help from "../screens/Help";
@@ -81,27 +95,133 @@ const MainNavigator = () => {
         <Stack.Screen
           name="Home"
           component={Home}
-          options={{ headerLeft: null }}
+          options={{ headerShown: false }}
         />
-        <Stack.Screen name="Timesheet" component={Timesheet} />
-        <Stack.Screen name="TimesheetDetail" component={TimesheetDetail} />
-        <Stack.Screen name="Expense" component={Expense} />
-        <Stack.Screen name="Absence" component={Absence} />
-        <Stack.Screen name="AbsenceDetail" component={AbsenceDetail} />
-        <Stack.Screen name="User" component={User} />
-        <Stack.Screen name="Approval" component={Approval} />
+        <Stack.Screen
+          name="Timesheet"
+          component={Timesheet}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="TimesheetDetail"
+          component={TimesheetDetail}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Expense"
+          component={Expense}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ExpenseDetail"
+          component={ExpenseDetail}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Absence"
+          component={Absence}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="AbsenceDetail"
+          component={AbsenceDetail}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="User"
+          component={User}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Approval"
+          component={Approval}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineer"
+          component={FieldEngineerDashboard}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerConfiguration"
+          component={FieldEngineerConfiguration}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerPolicies"
+          component={FieldEngineerPolicyList}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerPolicyEdit"
+          component={FieldEngineerPolicyEdit}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerChecklistTemplates"
+          component={FieldEngineerChecklistTemplateList}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerChecklistTemplateEdit"
+          component={FieldEngineerChecklistTemplateEdit}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerReviewTemplates"
+          component={FieldEngineerReviewTemplateList}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerReviewTemplateEdit"
+          component={FieldEngineerReviewTemplateEdit}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerAssignments"
+          component={FieldEngineer}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="FieldEngineerTaskDetail"
+          component={FieldEngineerTaskDetail}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ProjectJobs"
+          component={ProjectJobs}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ProjectJobDetail"
+          component={ProjectJobDetail}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="ProjectTaskDetail"
+          component={ProjectTaskDetail}
+          options={{ headerShown: false }}
+        />
 
         {/* CustomImagePicker screen with custom header options */}
         <Stack.Screen
           name="CustomImagePicker"
           component={CustomImagePicker}
-          options={{ headerTitle: "" }} // The header will have no title for this screen
+          options={{ headerShown: false }}
         />
 
         {/* Filters screen */}
-        <Stack.Screen name="Filters" component={Filters} />
+        <Stack.Screen
+          name="Filters"
+          component={Filters}
+          options={{ headerShown: false }}
+        />
 
-        <Stack.Screen name="Help" component={Help} />
+        <Stack.Screen
+          name="Help"
+          component={Help}
+          options={{ headerShown: false }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );

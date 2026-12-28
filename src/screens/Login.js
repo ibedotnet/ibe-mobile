@@ -1,9 +1,10 @@
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Image,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -14,11 +15,11 @@ import {
 
 import { useTranslation } from "react-i18next";
 import Constants from "expo-constants";
+import { StatusBar } from "expo-status-bar";
 import * as SecureStore from "expo-secure-store";
 import Checkbox from "expo-checkbox";
 import Ionicons from "@expo/vector-icons/Ionicons";
 
-import Loader from "../components/Loader";
 import { API_ENDPOINTS, APP, LOGIN_INPUTS_MAXLENGTH } from "../constants";
 import { fetchData } from "../utils/APIUtils";
 import { showToast } from "../utils/MessageUtils";
@@ -29,6 +30,8 @@ import {
 } from "../utils/ScreenUtils";
 import { useCommonStyles } from "../styles/common";
 import { LoggedInUserInfoContext } from "../../context/LoggedInUserInfoContext";
+import { StartupContext } from "../../context/StartupContext";
+import ibeLogo from "../assets/images/ibe-logo.jpg";
 
 /**
  * Login component for user authentication.
@@ -52,7 +55,10 @@ const Login = ({ navigation }) => {
     showPassword: false,
     rememberMe: false,
   });
+  const finishStartup = useContext(StartupContext);
+
   const [isLoading, setIsLoading] = useState(false);
+  const [isAutoLogin, setIsAutoLogin] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   const { username, password, clientId, showPassword, rememberMe } = formData;
@@ -121,11 +127,15 @@ const Login = ({ navigation }) => {
 
       // If all stored credentials are available, attempt automatic login
       if (storedUsername && storedClientId && storedPassword) {
+        setIsAutoLogin(true);
         await onPressLogin(storedUsername, storedPassword, storedClientId);
       }
     } catch (error) {
       // Log any error encountered during the retrieval process
       console.error("Error retrieving stored credentials:", error);
+    } finally {
+      setIsAutoLogin(false);
+      finishStartup();
     }
   }, []);
 
@@ -226,13 +236,21 @@ const Login = ({ navigation }) => {
     APP.LOGIN_USER_CLIENT = data?.clientid || "m/d/y";
     APP.LOGIN_USER_DATE_FORMAT = user?.UserDateFormat || "m/d/y";
     APP.LOGIN_USER_EMPLOYEE_ID = user["Resource-id"] || "";
+    APP.LOGIN_USER_PERSON_ID = user["Person-id"] || "";
     APP.LOGIN_USER_ID = user["User-id"] || "";
     APP.LOGIN_USER_LANGUAGE = user?.["User-preferences"]?.language || "en";
 
     // Create a new object for user info
     const newUserInfo = {
       personId: user["Person-id"] || "",
+      knownAs: user["Resource-core-name-knownAs"] || "",
+      name:
+        user["Resource-core-name-fullName"] ||
+        user["Person-name-knownAs"] ||
+        user["Resource-core-name-knownAs"] ||
+        "",
       userType: user["User-type"] || "",
+      accessRoles: user["User-accessRoles"] || user.accessRoles || [],
       gender: user["Resource-core-gender"] || null,
       hireDate: user["Resource-core-hireDate"] || null,
       termDate: user["Resource-core-termDate"] || null,
@@ -358,14 +376,19 @@ const Login = ({ navigation }) => {
   return (
     <KeyboardAvoidingView
       style={common.container}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior="padding"
       testID="login-screen"
     >
+      <StatusBar style="dark" />
       {!isKeyboardVisible && (
         <View style={styles.header}>
           <Image
-            style={{ width: logoWidth }}
-            source={require("../assets/images/ibe-logo.jpg")}
+            style={{
+              width: logoWidth,
+              height: undefined,
+              aspectRatio: 861 / 316,
+            }}
+            source={ibeLogo}
             resizeMode="contain"
             accessibilityLabel="ibe logo"
             testID="ibe-logo"
@@ -376,25 +399,29 @@ const Login = ({ navigation }) => {
         <TextInput
           style={styles.input}
           placeholder={t("login_username_placeholder")}
-          placeholderTextColor="darkgrey"
+          placeholderTextColor="#6b7280"
           maxLength={LOGIN_INPUTS_MAXLENGTH.USERNAME}
           value={username}
           onChangeText={onUsernameChange}
+          autoCapitalize="none"
+          autoCorrect={false}
           accessibilityLabel={t("login_username_placeholder")}
         />
         <View style={styles.passwordContainer}>
           <TextInput
             style={styles.password}
             placeholder={t("login_password_placeholder")}
-            placeholderTextColor="darkgrey"
+            placeholderTextColor="#6b7280"
             secureTextEntry={!showPassword}
             maxLength={LOGIN_INPUTS_MAXLENGTH.PASSWORD}
+            value={password}
             autoCapitalize="none"
             autoCorrect={false}
             onChangeText={onPasswordChange}
             accessibilityLabel={t("login_password_placeholder")}
           />
           <TouchableOpacity
+            style={styles.iconButton}
             onPress={togglePasswordVisibility}
             accessibilityLabel={
               showPassword ? t("hide_password") : t("show_password")
@@ -403,14 +430,14 @@ const Login = ({ navigation }) => {
             <Ionicons
               name={showPassword ? "eye-off" : "eye"}
               size={24}
-              color="black"
+              color="#374151"
             />
           </TouchableOpacity>
         </View>
         <TextInput
           style={styles.input}
           placeholder={t("login_clientId_placeholder")}
-          placeholderTextColor="darkgrey"
+          placeholderTextColor="#6b7280"
           keyboardType="numeric"
           maxLength={LOGIN_INPUTS_MAXLENGTH.CLIENTID}
           value={clientId}
@@ -431,18 +458,34 @@ const Login = ({ navigation }) => {
         <Pressable
           style={styles.loginButton}
           onPress={() => onPressLogin(username, password, clientId)}
+          disabled={isLoading}
           accessibilityRole="button"
           accessibilityLabel={t("login_button_text")}
         >
           <Text style={styles.loginButtonText}>{t("login_button_text")}</Text>
         </Pressable>
-        {isLoading && <Loader />}
       </View>
+
+      <Modal
+        visible={isLoading && !isAutoLogin}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {}}
+      >
+        <View style={styles.loadingOverlay} testID="login-loading">
+          <ActivityIndicator
+            size="large"
+            color="#005eb8"
+            accessibilityLabel={t("login_signing_in")}
+          />
+        </View>
+      </Modal>
 
       {/* Conditional Footer Rendering */}
       {!isKeyboardVisible && (
         <View style={styles.footer}>
-          <Text>
+          <Text style={styles.footerText}>
             {t("login_version_text")} {version}
           </Text>
         </View>
@@ -463,24 +506,50 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   input: {
-    borderWidth: 2,
-    borderRadius: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#c5cfdd",
     paddingVertical: "4%",
     paddingHorizontal: "5%",
     marginBottom: "4%",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    backgroundColor: "#fff",
+    color: "#111827",
+    fontSize: isSmallDevice ? 13 : isMediumDevice ? 16 : 18,
+    fontWeight: "600",
   },
   passwordContainer: {
     width: "100%",
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 2,
-    borderRadius: 30,
-    paddingVertical: "4%",
-    paddingHorizontal: "5%",
+    borderWidth: 1,
+    borderColor: "#c5cfdd",
+    borderRadius: 10,
     marginBottom: "4%",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.15,
+    shadowRadius: 2,
+    backgroundColor: "#fff",
   },
   password: {
     flex: 1,
+    paddingVertical: "4%",
+    paddingHorizontal: "5%",
+    color: "#111827",
+    fontSize: isSmallDevice ? 13 : isMediumDevice ? 16 : 18,
+    fontWeight: "600",
+  },
+  iconButton: {
+    minWidth: 46,
+    minHeight: 46,
+    alignItems: "center",
+    justifyContent: "center",
   },
   checkboxContainer: {
     flexDirection: "row",
@@ -489,17 +558,22 @@ const styles = StyleSheet.create({
     marginBottom: "4%",
   },
   checkbox: {
-    borderColor: "#000",
-    marginRight: 5,
+    width: 20,
+    height: 20,
+    borderColor: "#374151",
+    borderWidth: 1.5,
+    marginRight: 8,
   },
   checkboxText: {
-    fontSize: isSmallDevice ? 8 : isMediumDevice ? 16 : 24,
+    color: "#111827",
+    fontSize: isSmallDevice ? 13 : isMediumDevice ? 16 : 18,
+    fontWeight: "600",
   },
   loginButton: {
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: "5%",
-    borderRadius: 30,
+    borderRadius: 10,
     backgroundColor: "#005eb8",
     elevation: 5,
     shadowColor: "#000",
@@ -508,14 +582,25 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   loginButtonText: {
-    fontSize: isSmallDevice ? 8 : isMediumDevice ? 16 : 24,
+    fontSize: isSmallDevice ? 14 : isMediumDevice ? 17 : 20,
     fontWeight: "bold",
-    letterSpacing: 0.5,
+    letterSpacing: 0,
     color: "white",
   },
   footer: {
     flex: 1,
     width: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  footerText: {
+    color: "#4b5563",
+    fontSize: isSmallDevice ? 12 : isMediumDevice ? 14 : 16,
+    fontWeight: "600",
+  },
+  loadingOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(17, 24, 39, 0.4)",
     justifyContent: "center",
     alignItems: "center",
   },

@@ -1,4 +1,5 @@
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
+import { File } from "expo-file-system";
 import {
   API_ENDPOINTS,
   API_TIMEOUT,
@@ -292,6 +293,11 @@ const getQueryFields = (busObjCat, extraFields = []) => {
           "ExpenseClaim-amountBU",
           "ExpenseClaim-date",
           "ExpenseClaim-extStatus-processTemplateID:ProcessTemplate-steps",
+          "ExpenseClaim-busUnitID:BusUnit-id",
+          "ExpenseClaim-busUnitID:BusUnit-name",
+          "ExpenseClaim-busUnitID:BusUnit-name-text",
+          "ExpenseClaim-extStatus-processTemplateID",
+          "ExpenseClaim-extStatus-statusID",
           ...extraFields,
         ],
         where: [
@@ -696,10 +702,11 @@ const uploadBinaryResource = async (
 
     // Prepare form data for upload
     const formData = new FormData();
+    const resourceFile = new File(imagePath);
     formData.append("resourceFile", {
-      uri: imagePath,
       type: type || "image/png",
       name: name || "user-photo.jpg",
+      bytes: () => resourceFile.bytes(),
     });
 
     if (tHeight !== undefined) {
@@ -747,6 +754,10 @@ const uploadBinaryResource = async (
 
     const binaryResource = {
       attachmentId: uploadResourceResponse.id,
+      resourceId:
+        uploadResourceResponse.resourceID ||
+        uploadResourceResponse.resourceId ||
+        uploadResourceResponse.id,
       thumbId: uploadResourceResponse.thumbID,
     };
 

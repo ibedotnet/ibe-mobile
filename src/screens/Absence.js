@@ -1,15 +1,15 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Platform,
   RefreshControl,
-  SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useTranslation } from "react-i18next";
 
@@ -20,7 +20,7 @@ import {
   APP,
   BUSOBJCAT,
   BUSOBJCATMAP,
-  DOUBLE_CLICK_DELTA,
+  // DOUBLE_CLICK_DELTA,
   PAGE_SIZE,
 } from "../constants";
 
@@ -38,6 +38,7 @@ import { showToast } from "../utils/MessageUtils";
 // Custom components
 import CustomButton from "../components/CustomButton";
 import Loader from "../components/Loader";
+import ScreenHeader from "../components/ScreenHeader";
 import Sort from "../components/filters/Sort";
 import CustomBackButton from "../components/CustomBackButton";
 
@@ -56,6 +57,7 @@ import { screenDimension } from "../utils/ScreenUtils";
 const Absence = ({ route, navigation }) => {
   // Initialize useTranslation hook
   const { t } = useTranslation();
+  const hasUserScrolledRef = useRef(false);
 
   // Destructure the forceRefresh variable and updateForceRefresh function from the useAbsenceForceRefresh hook,
   // which is accessing the AbsenceForceRefreshContext.
@@ -73,7 +75,7 @@ const Absence = ({ route, navigation }) => {
   const [sortConditions, setSortConditions] = useState([]);
   const [appliedFilters, setAppliedFilters] = useState({});
   const [appliedFiltersCount, setAppliedFiltersCount] = useState(0);
-  const [lastPress, setLastPress] = useState(0);
+  // const [lastPress, setLastPress] = useState(0);
   const [isSortModalVisible, setIsSortModalVisible] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
   const [absenceTypeMap, setAbsenceTypeMap] = useState({});
@@ -133,6 +135,10 @@ const Absence = ({ route, navigation }) => {
    * @returns {void}
    */
   const handleLoadMoreData = useCallback(() => {
+    if (!hasUserScrolledRef.current || refreshing) {
+      return;
+    }
+
     // Check if the current data already contains all the items for the current page
     if (absences.length < page * limit) {
       showToast(t("no_more_data"), "warning");
@@ -393,7 +399,12 @@ const Absence = ({ route, navigation }) => {
   ]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.screen}>
+      <ScreenHeader left={headerLeft()} right={headerRight()} />
+      <SafeAreaView
+        style={styles.container}
+        edges={["right", "bottom", "left"]}
+      >
       {
         // Hack/Workaround for iOS: Display the loader manually when refreshing
         // state is true because onRefresh loader doesn't trigger correctly on
@@ -403,6 +414,7 @@ const Absence = ({ route, navigation }) => {
       <FlatList
         data={absences}
         keyExtractor={(item) => item["Absence-id"]}
+        contentContainerStyle={styles.listContainer}
         // Render each absence item
         renderItem={({ item, index }) => {
           try {
@@ -460,20 +472,22 @@ const Absence = ({ route, navigation }) => {
             };
 
             const handlePress = () => {
-              const currentTime = new Date().getTime();
-              const delta = currentTime - lastPress;
+              // Previous implementation required a double tap to open the absence detail.
+              // Changed to single tap as per UX requirement.
+              // const currentTime = new Date().getTime();
+              // const delta = currentTime - lastPress;
 
-              if (delta < DOUBLE_CLICK_DELTA) {
-                // Double click threshold
-                // Double click detected, navigate to add absence screen
-                navigation.navigate("AbsenceDetail", {
-                  absenceId,
-                  statusTemplateExtId,
-                });
-              }
+              // if (delta < DOUBLE_CLICK_DELTA) {
+              //   // Double click threshold
+              //   // Double click detected, navigate to add absence screen
+              navigation.navigate("AbsenceDetail", {
+                absenceId,
+                statusTemplateExtId,
+              });
+              // }
 
               // Update last press timestamp and absence ID pressed
-              setLastPress(currentTime);
+              // setLastPress(currentTime);
             };
 
             return (
@@ -524,8 +538,8 @@ const Absence = ({ route, navigation }) => {
                             plannedDays === 0
                               ? "red"
                               : adjustAbsence
-                              ? "darkorange"
-                              : "green",
+                                ? "darkorange"
+                                : "green",
                         },
                       ]}
                     >
@@ -539,6 +553,9 @@ const Absence = ({ route, navigation }) => {
             console.error("Error rendering item:", error);
             return <Text style={{ color: "red" }}>{item?.["Absence-id"]}</Text>;
           }
+        }}
+        onScrollBeginDrag={() => {
+          hasUserScrolledRef.current = true;
         }}
         onEndReached={handleLoadMoreData}
         onEndReachedThreshold={0.1}
@@ -572,13 +589,20 @@ const Absence = ({ route, navigation }) => {
           previousSortRows={sortConditions}
         />
       )}
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
   container: {
     flex: 1,
+  },
+  listContainer: {
+    paddingBottom: 24,
   },
   row: {
     flexDirection: "row",
@@ -624,7 +648,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    columnGap: 18,
+    columnGap: 6,
   },
   headerIconsContainer: {
     position: "relative",

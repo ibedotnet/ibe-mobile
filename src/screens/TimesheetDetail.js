@@ -45,6 +45,8 @@ import { documentStatusCheck } from "../utils/WorkflowUtils";
 
 import CustomBackButton from "../components/CustomBackButton";
 import Loader from "../components/Loader";
+import ScreenHeader from "../components/ScreenHeader";
+import ThemedTopTabBar from "../components/ThemedTopTabBar";
 
 import { useTimesheetForceRefresh } from "../../context/ForceRefreshContext";
 import { useTimesheetSave } from "../../context/SaveContext";
@@ -100,7 +102,6 @@ const TimesheetDetail = ({ route, navigation }) => {
     defaultInputDays: "",
     headerCommentRequired: "",
     itemCommentRequired: "",
-    minTimeIncrement: "",
     nonBillableComments: false,
     overtimeAllowed: false,
     validateWorkSchedule: "",
@@ -473,17 +474,17 @@ const TimesheetDetail = ({ route, navigation }) => {
       // Define the fields and conditions for the query
       const queryFields = {
         fields: [
-          `TimeConfType-extID`,
-          `TimeConfType-defaultAsHomeDefault`,
-          `TimeConfType-defaultInputDays`,
-          `TimeConfType-headerCommentRequired`,
-          `TimeConfType-itemCommentRequired`,
-          `TimeConfType-maxTasksPreload`,
-          `TimeConfType-minTimeIncrement`,
-          `TimeConfType-nonBillableComments`,
-          `TimeConfType-overtimeAllowed`,
-          `TimeConfType-validateWorkSchedule`,
-          `TimeConfType-periodSchedules`,
+          "TimeConfType-extID",
+          "TimeConfType-defaultAsHomeDefault",
+          "TimeConfType-defaultInputDays",
+          "TimeConfType-headerCommentRequired",
+          "TimeConfType-itemCommentRequired",
+          "TimeConfType-maxTasksPreload",
+          "TimeConfType-minTimeIncrement",
+          "TimeConfType-nonBillableComments",
+          "TimeConfType-overtimeAllowed",
+          "TimeConfType-validateWorkSchedule",
+          "TimeConfType-periodSchedules",
         ],
         where: [
           {
@@ -534,20 +535,20 @@ const TimesheetDetail = ({ route, navigation }) => {
         if (data) {
           // Extract period schedules and set timesheet type details
           const fetchedPeriodSchedules =
-            data[`TimeConfType-periodSchedules`] || [];
+            data["TimeConfType-periodSchedules"] || [];
           setTimesheetTypeDetails({
             defaultAsHomeDefault:
-              data[`TimeConfType-defaultAsHomeDefault`] || "",
-            defaultInputDays: data[`TimeConfType-defaultInputDays`] || "",
+              data["TimeConfType-defaultAsHomeDefault"] || "",
+            defaultInputDays: data["TimeConfType-defaultInputDays"] || "",
             headerCommentRequired:
-              data[`TimeConfType-headerCommentRequired`] || "",
-            itemCommentRequired: data[`TimeConfType-itemCommentRequired`] || "",
-            minTimeIncrement: data[`TimeConfType-minTimeIncrement`] || "",
+              data["TimeConfType-headerCommentRequired"] || "",
+            itemCommentRequired: data["TimeConfType-itemCommentRequired"] || "",
+            minTimeIncrement: data["TimeConfType-minTimeIncrement"] || "",
             nonBillableComments:
-              data[`TimeConfType-nonBillableComments`] || false,
-            overtimeAllowed: data[`TimeConfType-overtimeAllowed`] || false,
+              data["TimeConfType-nonBillableComments"] || false,
+            overtimeAllowed: data["TimeConfType-overtimeAllowed"] || false,
             validateWorkSchedule:
-              data[`TimeConfType-validateWorkSchedule`] || "",
+              data["TimeConfType-validateWorkSchedule"] || "",
             periodSchedules: fetchedPeriodSchedules,
           });
 
@@ -659,9 +660,9 @@ const TimesheetDetail = ({ route, navigation }) => {
   const getValidPeriodDatesFromPeriodSchedule = async (periodScheduleId) => {
     const queryFields = {
       fields: [
-        `PeriodSchedule-id`,
-        `PeriodSchedule-extID`,
-        `PeriodSchedule-periods`,
+        "PeriodSchedule-id",
+        "PeriodSchedule-extID",
+        "PeriodSchedule-periods",
       ],
       where: [
         {
@@ -1443,8 +1444,7 @@ const TimesheetDetail = ({ route, navigation }) => {
       );
     } catch (error) {
       console.error("Error in loading timesheet create detail: ", error);
-    } finally {
-    }
+    } 
   };
 
   const loadTimesheetDetail = async () => {
@@ -1583,12 +1583,6 @@ const TimesheetDetail = ({ route, navigation }) => {
               `${
                 BUSOBJCATMAP[BUSOBJCAT.TIMESHEET]
               }-type:TimeConfType-validateIncrement`
-            ] || "",
-          minTimeIncrement:
-            data[
-              `${
-                BUSOBJCATMAP[BUSOBJCAT.TIMESHEET]
-              }-type:TimeConfType-minTimeIncrement`
             ] || "",
         });
 
@@ -1891,6 +1885,7 @@ const TimesheetDetail = ({ route, navigation }) => {
 
   return (
     <View style={styles.container}>
+      <ScreenHeader left={headerLeft()} right={headerRight()} />
       {loading ? (
         <Loader />
       ) : (
@@ -1910,11 +1905,16 @@ const TimesheetDetail = ({ route, navigation }) => {
         timesheetAbsences &&
         itemStatusIDMap && (
           <>
-            <Tab.Navigator screenOptions={{ swipeEnabled: false }}>
+            <Tab.Navigator
+              tabBar={(props) => <ThemedTopTabBar {...props} />}
+              screenOptions={{
+                swipeEnabled: false,
+              }}
+            >
               <Tab.Screen
                 name={t("general")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -1967,7 +1967,7 @@ const TimesheetDetail = ({ route, navigation }) => {
               <Tab.Screen
                 name={t("files")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -1994,7 +1994,7 @@ const TimesheetDetail = ({ route, navigation }) => {
               <Tab.Screen
                 name={t("comments")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -2021,7 +2021,7 @@ const TimesheetDetail = ({ route, navigation }) => {
               <Tab.Screen
                 name={t("history")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -2060,6 +2060,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
+    flexShrink: 1,
   },
   headerLeftText: {
     fontSize: screenDimension.width > 400 ? 18 : 16,
@@ -2071,7 +2072,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    columnGap: 8,
+    columnGap: 2,
+    flexShrink: 0,
   },
 });
 

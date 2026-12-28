@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next";
 import CustomButton from "../components/CustomButton";
 import CustomBackButton from "../components/CustomBackButton";
 import Loader from "../components/Loader";
+import ScreenHeader from "../components/ScreenHeader";
+import ThemedTopTabBar from "../components/ThemedTopTabBar";
 
 import AbsenceDetailGeneral from "./AbsenceDetailGeneral";
 import File from "./File";
@@ -910,7 +912,6 @@ const AbsenceDetail = ({ route, navigation }) => {
       );
     } catch (error) {
       console.error("Error in loading absence create detail: ", error);
-    } finally {
     }
   };
 
@@ -1332,6 +1333,7 @@ const AbsenceDetail = ({ route, navigation }) => {
 
   return (
     <View style={styles.container}>
+      <ScreenHeader left={headerLeft()} right={headerRight()} />
       {loading ? (
         <Loader />
       ) : (
@@ -1350,11 +1352,16 @@ const AbsenceDetail = ({ route, navigation }) => {
         (isEditMode ? absenceType : true) &&
         itemStatusIDMap && (
           <>
-            <Tab.Navigator screenOptions={{ swipeEnabled: false }}>
+            <Tab.Navigator
+              tabBar={(props) => <ThemedTopTabBar {...props} />}
+              screenOptions={{
+                swipeEnabled: false,
+              }}
+            >
               <Tab.Screen
                 name={t("general")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -1417,7 +1424,7 @@ const AbsenceDetail = ({ route, navigation }) => {
               <Tab.Screen
                 name={t("files")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -1444,7 +1451,7 @@ const AbsenceDetail = ({ route, navigation }) => {
               <Tab.Screen
                 name={t("comments")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -1471,7 +1478,7 @@ const AbsenceDetail = ({ route, navigation }) => {
               <Tab.Screen
                 name={t("history")}
                 options={{
-                  tabBarLabel: ({ focused, color }) => (
+                  tabBarLabel: ({ color }) => (
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="tail"
@@ -1507,6 +1514,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-start",
+    flexShrink: 1,
   },
   headerLeftText: {
     fontSize: screenDimension.width > 400 ? 18 : 16,
@@ -1518,7 +1526,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
-    columnGap: 8,
+    columnGap: 2,
+    flexShrink: 0,
   },
 });
 

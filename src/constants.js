@@ -1,10 +1,16 @@
+import Constants from "expo-constants";
+
 /**
  * Function to dynamically determine the current environment.
  * This function can be based on various factors such as the domain, configuration files, etc.
  * @returns {string} - The current environment (e.g., "development", "testing", "production").
  */
 const determineEnvironment = () => {
-  return "production";
+  const configuredEnvironment =
+    Constants?.expoConfig?.extra?.appEnvironment ||
+    Constants?.manifest?.extra?.appEnvironment;
+
+  return configuredEnvironment || Environment.TESTING;
 };
 
 /**
@@ -27,7 +33,7 @@ const Environment = {
  * @type {Object.<string, string>}
  */
 const BASE_URL = {
-  [Environment.DEVELOPMENT]: "http:///172.17.0.117",
+  [Environment.DEVELOPMENT]: "http://172.17.0.90",
   [Environment.TESTING]: "https://testserver.ibenv.net",
   [Environment.PRODUCTION]: "https://appnew.ibenv.net",
 };
@@ -91,6 +97,8 @@ const APP = {
   LOGIN_USER_DATE_FORMAT: "",
   /** Employee ID of the logged-in user. */
   LOGIN_USER_EMPLOYEE_ID: "",
+  /** Person ID of the logged-in user. */
+  LOGIN_USER_PERSON_ID: "",
   /** ID of the logged-in user. */
   LOGIN_USER_ID: "",
   /** Language preference of the logged-in user. Default is English. */
